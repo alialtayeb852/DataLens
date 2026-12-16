@@ -813,6 +813,7 @@ const missing=v=>
 
 const nums=(r,k)=>
   r
+    .filter(x=>!missing(x[k]))
     .map(x=>Number(x[k]))
     .filter(Number.isFinite);
 
@@ -896,15 +897,19 @@ function stats(a){
 function corrRows(rows,a,b){
 
   let pairs=rows
-    .map(r=>[
-      Number(r[a]),
-      Number(r[b])
-    ])
-    .filter(
-      x=>
-        Number.isFinite(x[0])&&
-        Number.isFinite(x[1])
-    );
+    .map(r=>{
+      if(missing(r[a])||missing(r[b])){
+        return null;
+      }
+
+      let x=Number(r[a]);
+      let y=Number(r[b]);
+
+      return Number.isFinite(x)&&Number.isFinite(y)?
+        [x,y]:
+        null;
+    })
+    .filter(x=>x!==null);
 
   if(pairs.length<2)return 0;
 
