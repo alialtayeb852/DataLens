@@ -3168,7 +3168,7 @@ function renderReport(rows,ds){
         <td>${s.n}</td>
         <td>${s.mean.toFixed(2)}</td>
         <td>${s.median.toFixed(2)}</td>
-        <td>${s.sd.toFixed(2)}</td>
+        <td>${s.sd===null?'—':s.sd.toFixed(2)}</td>
         <td>${s.min.toFixed(2)}</td>
         <td>${s.max.toFixed(2)}</td>
       </tr>
@@ -3778,6 +3778,26 @@ function buildReportPaper(
 
           </div>
 
+          <div class="report-quality-item">
+            <span>القيم غير الصالحة</span>
+            <strong>${qq.invalidNumeric}</strong>
+          </div>
+
+          <div class="report-quality-item">
+            <span>الاكتمال</span>
+            <strong>${qq.completeness}%</strong>
+          </div>
+
+          <div class="report-quality-item">
+            <span>التفرّد</span>
+            <strong>${qq.uniqueness}%</strong>
+          </div>
+
+          <div class="report-quality-item">
+            <span>الصلاحية</span>
+            <strong>${qq.validity}%</strong>
+          </div>
+
         </div>
 
       </div>
@@ -3841,7 +3861,7 @@ function buildReportPaper(
         <p>
 
           درجة جودة البيانات هي درجة تقديرية مبنية على
-          القيم المفقودة والتكرارات والقيم الشاذة.
+          الاكتمال (40%)، والتفرّد (30%)، وصلاحية القيم الرقمية (30%). القيم الشاذة المحتملة تُعرض للمراجعة ولا تُخصم من الدرجة.
 
         </p>
 
