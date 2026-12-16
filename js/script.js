@@ -1158,151 +1158,111 @@ function oneWayAnova(groups,alpha){
 }
 
 function setupHypothesisTests(rows,numericKeys,ds){
-  const testType=$('#hypothesisTest');
-  const valueColumn=$('#hypothesisValue');
-  const nullMean=$('#hypothesisMean');
-  const populationSd=$('#hypothesisSigma');
-  const groupColumn=$('#hypothesisGroup');
-  const groupA=$('#hypothesisGroupA');
-  const groupB=$('#hypothesisGroupB');
-  const categoryA=$('#hypothesisCategoryA');
-  const categoryB=$('#hypothesisCategoryB');
-  const alphaSelect=$('#hypothesisAlpha');
-  const runButton=$('#runHypothesis');
-  const result=$('#hypothesisResult');
-  if(!testType||!valueColumn||!runButton||!result)return;
-
-  valueColumn.innerHTML=numericKeys.map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
-  const fillGroups=()=>{
-    const selected=valueColumn.value;
-    const availableGroups=cols(rows).filter(column=>column!==selected);
-    groupColumn.innerHTML=availableGroups.map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
-    const key=groupColumn.value||availableGroups[0]||'';
-    const categories=key?[...new Set(rows.map(row=>String(row[key]??'').trim()).filter(value=>value!==''))]:[];
-    const options=categories.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
-    groupA.innerHTML=options;
-    groupB.innerHTML=options;
-    if(categories.length>1)groupB.selectedIndex=1;
-  };
-  const fillCategoryColumns=()=>{
-    const available=cols(rows);
-    const options=available.map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
-    categoryA.innerHTML=options;
-    categoryB.innerHTML=options;
-    if(available.length>1)categoryB.selectedIndex=1;
-  };
-  const fillCategoryValues=()=>{
-    const key=groupColumn.value;
-    const categories=key?[...new Set(rows.map(row=>String(row[key]??'').trim()).filter(value=>value!==''))]:[];
-    const options=categories.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
-    groupA.innerHTML=options;groupB.innerHTML=options;
-    if(categories.length>1)groupB.selectedIndex=1;
-  };
-  const updateMode=()=>{
-    const mode=testType.value;
-    $$('.hypothesis-one-sample').forEach(node=>node.hidden=!(mode==='one'||mode==='z'));
-    $$('.hypothesis-z').forEach(node=>node.hidden=mode!=='z');
-    $$('.hypothesis-two-sample').forEach(node=>node.hidden=mode!=='welch');
-    $$('.hypothesis-group-column').forEach(node=>node.hidden=!(mode==='welch'||mode==='anova'));
-    $$('.hypothesis-anova').forEach(node=>node.hidden=mode!=='anova');
-    $$('.hypothesis-chi').forEach(node=>node.hidden=mode!=='chi');
-    valueColumn.closest('label').hidden=mode==='chi';
-    fillGroups();
-    fillCategoryColumns();
-  };
-  testType.addEventListener('change',updateMode);
-  valueColumn.addEventListener('change',fillGroups);
-  groupColumn.addEventListener('change',fillCategoryValues);
-  categoryA.addEventListener('change',()=>{
-    if(categoryA.value===categoryB.value){
-      const other=cols(rows).find(key=>key!==categoryA.value);
-      if(other)categoryB.value=other;
+  const box=$('#hypothesisTestsBuilder'),result=$('#hypothesisResult');
+  if(!box||!result)return;
+  const kinds=[['one','One-Sample T-Test','اختبار متوسط عينة واحدة'],['z','One-Sample Z-Test','اختبار متوسط مع σ معلوم'],['welch','Welch Two-Sample T-Test','مقارنة متوسطَي مجموعتين مستقلتين'],['anova','One-Way ANOVA','مقارنة متوسطات عدة مجموعات'],['chi','Chi-Square Independence','اختبار استقلال متغيرين فئويين']];
+  const all=cols(rows),opts=list=>list.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
+  const numeric=opts(numericKeys),categorical=opts(all);
+  const field=(label,name,options)=>'<label>'+label+'<select data-field="'+name+'">'+options+'</select></label>';
+  const numberField=(label,name,value,extra)=>'<label>'+label+'<input data-field="'+name+'" type="number" '+(extra||'')+' value="'+value+'"></label>';
+  box.innerHTML=kinds.map(k=>{
+    let f='';
+    if(k[0]==='one'||k[0]==='z'){
+      f+=field('المتغير الرقمي','variable',numeric)+numberField('المتوسط المفترض H₀','nullMean','0','step="any"');
+      if(k[0]==='z')f+=numberField('الانحراف المعياري للمجتمع σ (معلوم)','sigma','','min="0.000001" step="any" placeholder="أدخل قيمة σ"');
     }
+    if(k[0]==='welch'||k[0]==='anova'){
+      f+=field('المتغير الرقمي','variable',numeric)+field('متغير تقسيم المجموعات','groupColumn',categorical);
+      if(k[0]==='welch')f+=field('المجموعة الأولى','groupA','')+field('المجموعة الثانية','groupB','');
+    }
+    if(k[0]==='chi')f+=field('المتغير الفئوي الأول','categoryA',categorical)+field('المتغير الفئوي الثاني','categoryB',categorical);
+    f+=field('مستوى الدلالة α','alpha','<option value="0.05" selected>0.05</option><option value="0.01">0.01</option><option value="0.10">0.10</option>');
+    return '<section class="card hypothesis-test-card" data-test-card="'+k[0]+'"><label class="hypothesis-check"><input type="checkbox" class="hypothesis-enable" value="'+k[0]+'"><span><b>'+k[1]+'</b><small class="muted">'+k[2]+'</small></span></label><div class="hypothesis-settings" hidden>'+f+'</div></section>';
+  }).join('');
+  const fillGroups=card=>{
+    const key=card.querySelector('[data-field="groupColumn"]')?.value;
+    const labels=key?[...new Set(rows.map(r=>String(r[key]??'').trim()).filter(Boolean))]:[];
+    ['groupA','groupB'].forEach((name,i)=>{
+      const s=card.querySelector('[data-field="'+name+'"]');if(!s)return;
+      const old=s.value;s.innerHTML=opts(labels);
+      if(labels.includes(old))s.value=old;else if(labels.length>i)s.selectedIndex=i;
+    });
+  };
+  box.addEventListener('change',e=>{
+    const card=e.target.closest('[data-test-card]');if(!card)return;
+    if(e.target.classList.contains('hypothesis-enable'))card.querySelector('.hypothesis-settings').hidden=!e.target.checked;
+    if(e.target.matches('[data-field="groupColumn"]'))fillGroups(card);
   });
-  updateMode();
-
-  runButton.onclick=()=>{
-    const alpha=Number(alphaSelect.value);
-    const mode=testType.value;
-    let test,record={datasetId:ds?.id||null,method:mode,variable:valueColumn.value,groupColumn:groupColumn.value,groupA:groupA.value,groupB:groupB.value,categoryA:categoryA.value,categoryB:categoryB.value,createdAt:new Date().toISOString()};
-    if(mode==='one'||mode==='z'){
-      const mu=Number(nullMean.value);
-      if(!Number.isFinite(mu))return toast('أدخل قيمة صحيحة للمتوسط المفترض H₀.',false);
-      if(mode==='z'){
-        const sigma=Number(populationSd.value);
-        test=oneSampleZTest(nums(rows,valueColumn.value),mu,sigma,alpha);
-      }else{
-        test=oneSampleTTest(nums(rows,valueColumn.value),mu,alpha);
-      }
-    }else if(mode==='welch'){
-      const groupKey=groupColumn.value,a=groupA.value,b=groupB.value;
-      if(!groupKey||!a||!b||a===b)return toast('اختر مجموعتين مختلفتين للمقارنة.',false);
-      const first=rows.filter(row=>String(row[groupKey]??'').trim()===a).map(row=>row[valueColumn.value]);
-      const second=rows.filter(row=>String(row[groupKey]??'').trim()===b).map(row=>row[valueColumn.value]);
-      test=welchTTest(
-        first.filter(value=>!missing(value)&&Number.isFinite(Number(value))).map(Number),
-        second.filter(value=>!missing(value)&&Number.isFinite(Number(value))).map(Number),
-        alpha
-      );
-    }else if(mode==='anova'){
-      const groupKey=groupColumn.value;
-      const labels=[...new Set(rows.map(row=>String(row[groupKey]??'').trim()).filter(value=>value!==''))];
-      const groups=labels.map(label=>({
-        label,
-        values:rows.filter(row=>String(row[groupKey]??'').trim()===label)
-          .map(row=>row[valueColumn.value])
-          .filter(value=>!missing(value)&&Number.isFinite(Number(value)))
-          .map(Number)
-      }));
-      test=oneWayAnova(groups,alpha);
+  box.querySelectorAll('[data-field="groupColumn"]').forEach(el=>fillGroups(el.closest('[data-test-card]')));
+  const fmt=v=>Number.isFinite(v)?v.toFixed(5):(v===Infinity?'∞':v===-Infinity?'−∞':'—');
+  const names={one:'One-Sample T-Test',z:'One-Sample Z-Test',welch:'Welch Two-Sample T-Test',anova:'One-Way ANOVA',chi:'Chi-Square Test of Independence'};
+  const renderOne=(r,t)=>{
+    let detail='',stat='',df='';
+    if(t.kind==='one'||t.kind==='z'){
+      detail='<p>المتغير: <b>'+esc(r.variable)+'</b> — n: '+t.n+' — المتوسط: '+fmt(t.mean)+' — المتوسط المفترض: '+fmt(t.nullMean)+'</p>';
+      if(t.kind==='z')detail+='<p>σ: '+fmt(t.populationSd)+'</p>';
+      stat=(t.kind==='z'?'Z = '+fmt(t.z):'T = '+fmt(t.t));df=t.kind==='z'?'التوزيع الطبيعي المعياري':'df = '+fmt(t.df);
+    }else if(t.kind==='welch'){
+      detail='<p>المتغير: <b>'+esc(r.variable)+'</b> — '+esc(r.groupA)+' مقابل '+esc(r.groupB)+' — n₁: '+t.n1+'، n₂: '+t.n2+'</p>';
+      stat='T = '+fmt(t.t);df='df = '+fmt(t.df);
+    }else if(t.kind==='anova'){
+      detail='<p>المتغير: <b>'+esc(r.variable)+'</b> — متغير التجميع: '+esc(r.groupColumn)+' — إجمالي المشاهدات: '+t.totalN+'</p>';
+      detail+='<div class="table-wrap"><table class="data-table"><thead><tr><th>المجموعة</th><th>n</th><th>المتوسط</th></tr></thead><tbody>'+t.groups.map(g=>'<tr><td>'+esc(g.label)+'</td><td>'+g.n+'</td><td>'+fmt(g.mean)+'</td></tr>').join('')+'</tbody></table></div>';
+      stat='F = '+fmt(t.F);df='df بين المجموعات = '+t.dfBetween+'، وداخل المجموعات = '+t.dfWithin;
     }else{
-      if(!categoryA.value||!categoryB.value||categoryA.value===categoryB.value)return toast('اختر متغيرين فئويين مختلفين.',false);
-      test=chiSquareIndependence(rows,categoryA.value,categoryB.value,alpha);
+      detail='<p>المتغيران: <b>'+esc(t.columnA)+'</b> و <b>'+esc(t.columnB)+'</b> — عدد السجلات: '+t.total+'</p>';
+      stat='χ² = '+fmt(t.statistic);df='df = '+t.df;
+      if(t.smallExpected)detail+='<p class="muted">تنبيه: توجد '+t.smallExpected+' خلايا بتكرار متوقع أقل من 5.</p>';
     }
-    if(test.error){
-      result.innerHTML='<p class="muted">'+esc(test.error)+'</p>';
-      return;
-    }
-    record.result=test;
-    write(K.hypothesis,record);
-    const fmt=value=>Number.isFinite(value)?value.toFixed(5):(value===Infinity?'∞':value===-Infinity?'−∞':'—');
-    const decision=test.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀';
-    let title='',details='',statistic='',dfText='',warning='';
-    if(test.kind==='one'||test.kind==='z'||test.kind==='welch'){
-      title=test.kind==='one'?'One-Sample T-Test':test.kind==='z'?'One-Sample Z-Test':'Welch Two-Sample T-Test';
-      details=(test.kind==='one'||test.kind==='z')?
-        '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmt(test.mean)+'</b></p><p>المتوسط المفترض: <b>'+fmt(test.nullMean)+'</b></p>'+(test.kind==='z'?'<p>الانحراف المعياري للمجتمع (σ): <b>'+fmt(test.populationSd)+'</b></p>':''): 
-        '<p>المجموعة الأولى: <b>'+esc(record.groupA)+'</b> (n='+test.n1+', mean='+fmt(test.mean1)+')</p><p>المجموعة الثانية: <b>'+esc(record.groupB)+'</b> (n='+test.n2+', mean='+fmt(test.mean2)+')</p>';
-      statistic=(test.kind==='z'?'Z = '+fmt(test.z):'T = '+fmt(test.t));
-      dfText=test.kind==='z'?'التوزيع الطبيعي المعياري':'df = '+fmt(test.df);
-    }else if(test.kind==='anova'){
-      title='One-Way ANOVA';
-      details='<p>عدد المجموعات: <b>'+test.groups.length+'</b> — إجمالي المشاهدات: <b>'+test.totalN+'</b></p>'+
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th>المجموعة</th><th>n</th><th>المتوسط</th></tr></thead><tbody>'+
-        test.groups.map(group=>'<tr><td>'+esc(group.label)+'</td><td>'+group.n+'</td><td>'+fmt(group.mean)+'</td></tr>').join('')+
-        '</tbody></table></div>';
-      statistic='F = '+fmt(test.F);
-      dfText='df بين المجموعات = '+test.dfBetween+'، وداخل المجموعات = '+test.dfWithin;
-    }else{
-      title='Chi-Square Test of Independence';
-      details='<p>المتغيران: <b>'+esc(test.columnA)+'</b> و <b>'+esc(test.columnB)+'</b> — عدد السجلات: <b>'+test.total+'</b></p>'+
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th>'+esc(test.columnA)+' / '+esc(test.columnB)+'</th>'+test.categoriesB.map(value=>'<th>'+esc(value)+'</th>').join('')+'</tr></thead><tbody>'+
-        test.matrix.map((row,i)=>'<tr><th>'+esc(test.categoriesA[i])+'</th>'+row.map(value=>'<td>'+value+'</td>').join('')+'</tr>').join('')+
-        '</tbody></table></div>';
-      statistic='χ² = '+fmt(test.statistic);
-      dfText='df = '+test.df;
-      if(test.smallExpected)warning='<p class="muted">تنبيه: '+test.smallExpected+' خلية متوقع فيها أقل من 5؛ قد يكون تقريب كاي تربيع غير مناسب لهذه البيانات.</p>';
-    }
-    result.innerHTML=
-      '<h3>نتائج '+title+'</h3>'+details+
-      '<p>'+statistic+' — '+dfText+'</p>'+
-      '<p>القيمة الاحتمالية (p-value): <b>'+fmt(test.p)+'</b></p>'+
-      '<p>مستوى الدلالة (α): <b>'+test.alpha+'</b></p>'+
-      '<h3>'+decision+'</h3>'+warning+
-      '<p class="muted">القرار مبني على مقارنة p-value بمستوى الدلالة. اختبارات T وANOVA وChi-square هنا ثنائية الطرف أو ذات ذيل علوي حسب الاختبار.</p>';
+    return '<section class="card"><h3>'+names[t.kind]+'</h3>'+detail+'<p>'+stat+' — '+df+'</p><p>p-value: <b>'+fmt(t.p)+'</b> — α: <b>'+t.alpha+'</b></p><h3>'+(t.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀')+'</h3></section>';
   };
+  $('#runHypothesis').onclick=()=>{
+    const checks=[...box.querySelectorAll('.hypothesis-enable:checked')];
+    if(!checks.length)return toast('حدد اختباراً واحداً على الأقل.',false);
+    const records=[],errors=[];
+    checks.forEach(check=>{
+      const card=check.closest('[data-test-card]'),mode=check.value,get=n=>card.querySelector('[data-field="'+n+'"]')?.value??'';
+      const alpha=Number(get('alpha')),record={datasetId:ds?.id||null,method:mode,createdAt:new Date().toISOString()};
+      let test;
+      if(mode==='one'||mode==='z'){
+        const variable=get('variable'),mu=Number(get('nullMean'));
+        if(!variable||!Number.isFinite(mu)){errors.push(names[mode]+': تحقق من المتغير والمتوسط المفترض.');return;}
+        record.variable=variable;
+        test=mode==='z'?oneSampleZTest(nums(rows,variable),mu,Number(get('sigma')),alpha):oneSampleTTest(nums(rows,variable),mu,alpha);
+      }else if(mode==='welch'){
+        const variable=get('variable'),groupColumn=get('groupColumn'),groupA=get('groupA'),groupB=get('groupB');
+        if(!variable||!groupColumn||!groupA||!groupB||groupA===groupB){errors.push('Welch: اختر المتغير ومجموعتين مختلفتين.');return;}
+        Object.assign(record,{variable,groupColumn,groupA,groupB});
+        const values=label=>rows.filter(r=>String(r[groupColumn]??'').trim()===label).map(r=>r[variable]).filter(v=>!missing(v)&&Number.isFinite(Number(v))).map(Number);
+        test=welchTTest(values(groupA),values(groupB),alpha);
+      }else if(mode==='anova'){
+        const variable=get('variable'),groupColumn=get('groupColumn');
+        if(!variable||!groupColumn){errors.push('ANOVA: اختر المتغير الرقمي ومتغير المجموعات.');return;}
+        Object.assign(record,{variable,groupColumn});
+        const labels=[...new Set(rows.map(r=>String(r[groupColumn]??'').trim()).filter(Boolean))];
+        test=oneWayAnova(labels.map(label=>({label,values:rows.filter(r=>String(r[groupColumn]??'').trim()===label).map(r=>r[variable]).filter(v=>!missing(v)&&Number.isFinite(Number(v))).map(Number)})),alpha);
+      }else{
+        const categoryA=get('categoryA'),categoryB=get('categoryB');
+        if(!categoryA||!categoryB||categoryA===categoryB){errors.push('Chi-Square: اختر متغيرين فئويين مختلفين.');return;}
+        Object.assign(record,{categoryA,categoryB});test=chiSquareIndependence(rows,categoryA,categoryB,alpha);
+      }
+      if(test.error){errors.push(names[mode]+': '+test.error);return;}
+      record.result=test;records.push(record);
+    });
+    if(!records.length){result.innerHTML='<p class="muted">'+errors.map(esc).join('<br>')+'</p>';return;}
+    const old=read(K.hypothesis,null);
+    let history=old?.datasetId===ds?.id?(Array.isArray(old.results)?old.results:(old.result?[old]:[])):[];
+    history=history.filter(x=>!records.some(r=>r.method===x.method));
+    const combined=history.concat(records);
+    write(K.hypothesis,{datasetId:ds?.id||null,results:combined,updatedAt:new Date().toISOString()});
+    result.innerHTML=records.map(r=>renderOne(r,r.result)).join('')+(errors.length?'<div class="card"><b>تعذر تنفيذ بعض الاختبارات:</b><p>'+errors.map(esc).join('<br>')+'</p></div>':'')+'<p class="muted">تم حفظ '+combined.length+' نتيجة. إعادة تنفيذ اختبار من النوع نفسه تحدّث نتيجته دون حذف بقية الاختبارات.</p>';
+  };
+  const saved=read(K.hypothesis,null);
+  if(saved?.datasetId===ds?.id){
+    const records=Array.isArray(saved.results)?saved.results:(saved.result?[saved]:[]);
+    result.innerHTML=records.map(r=>r.result?renderOne(r,r.result):'').join('');
+  }
 }
-
 
 function corrRows(rows,a,b){
 
@@ -3622,76 +3582,37 @@ function buildReportPaper(
 
 
   /* ============================================================
-     اختبار الفرضيات المحفوظ
+     نتائج اختبارات الفرضيات المحفوظة
      ============================================================ */
-
   const savedHypothesis=read(K.hypothesis,null);
   let hypothesisSummary='';
-
-  if(savedHypothesis&&savedHypothesis.datasetId===ds.id){
-    const test=savedHypothesis.result;
-    const fmtTest=value=>Number.isFinite(value)?value.toFixed(5):(value===Infinity?'∞':value===-Infinity?'−∞':'—');
-    const pValue=Number.isFinite(test.p)?test.p.toExponential(4):'—';
-    let title='',details='',statisticLabel='',statisticValue='',dfLabel='',warning='';
-    if(test.kind==='one'){
-      title='One-Sample T-Test';
-      statisticLabel='T';
-      statisticValue=test.t;
-      dfLabel='df = '+fmtTest(test.df);
-      details='<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
-        '<p>المتوسط المفترض H₀: <b>'+fmtTest(test.nullMean)+'</b></p>'+
-        '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmtTest(test.mean)+'</b></p>';
-    }else if(test.kind==='z'){
-      title='One-Sample Z-Test';
-      statisticLabel='Z';
-      statisticValue=test.z;
-      dfLabel='التوزيع الطبيعي المعياري';
-      details='<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
-        '<p>المتوسط المفترض H₀: <b>'+fmtTest(test.nullMean)+'</b></p>'+
-        '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmtTest(test.mean)+'</b></p>'+
-        '<p>الانحراف المعياري للمجتمع σ: <b>'+fmtTest(test.populationSd)+'</b></p>';
-    }else if(test.kind==='welch'){
-      title='Welch Two-Sample T-Test';
-      statisticLabel='T';
-      statisticValue=test.t;
-      dfLabel='df = '+fmtTest(test.df);
-      details='<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
-        '<p>مجموعتا المقارنة: <b>'+esc(savedHypothesis.groupA)+'</b> و <b>'+esc(savedHypothesis.groupB)+'</b> حسب '+esc(savedHypothesis.groupColumn)+'.</p>'+
-        '<p>حجم العينة الأولى: <b>'+test.n1+'</b> — المتوسط: <b>'+fmtTest(test.mean1)+'</b></p>'+
-        '<p>حجم العينة الثانية: <b>'+test.n2+'</b> — المتوسط: <b>'+fmtTest(test.mean2)+'</b></p>';
-    }else if(test.kind==='anova'){
-      title='One-Way ANOVA';
-      statisticLabel='F';
-      statisticValue=test.F;
-      dfLabel='df بين المجموعات = '+test.dfBetween+'، وداخل المجموعات = '+test.dfWithin;
-      details='<p>المتغير الرقمي: <b>'+esc(savedHypothesis.variable)+'</b> — متغير التجميع: <b>'+esc(savedHypothesis.groupColumn)+'</b></p>'+
-        '<p>إجمالي المشاهدات: <b>'+test.totalN+'</b></p>'+
-        '<div class="report-table-scroll"><table class="report-stat-table"><thead><tr><th>المجموعة</th><th>n</th><th>المتوسط</th></tr></thead><tbody>'+
-        test.groups.map(group=>'<tr><td>'+esc(group.label)+'</td><td>'+group.n+'</td><td>'+fmtTest(group.mean)+'</td></tr>').join('')+
-        '</tbody></table></div>';
-    }else{
-      title='Chi-Square Test of Independence';
-      statisticLabel='χ²';
-      statisticValue=test.statistic;
-      dfLabel='df = '+test.df;
-      details='<p>المتغيران الفئويان: <b>'+esc(test.columnA)+'</b> و <b>'+esc(test.columnB)+'</b> — عدد السجلات: <b>'+test.total+'</b></p>'+
-        '<div class="report-table-scroll"><table class="report-stat-table"><thead><tr><th>'+esc(test.columnA)+' / '+esc(test.columnB)+'</th>'+test.categoriesB.map(value=>'<th>'+esc(value)+'</th>').join('')+'</tr></thead><tbody>'+
-        test.matrix.map((row,i)=>'<tr><th>'+esc(test.categoriesA[i])+'</th>'+row.map(value=>'<td>'+value+'</td>').join('')+'</tr>').join('')+
-        '</tbody></table></div>';
-      if(test.smallExpected)warning='<p class="report-correlation-note">تنبيه: توجد '+test.smallExpected+' خلايا بتكرار متوقع أقل من 5؛ يجب الحذر عند تفسير تقريب كاي تربيع.</p>';
-    }
-    hypothesisSummary=
-      '<div class="report-section"><h3>اختبار الفرضيات</h3>'+
-      '<p>الاختبار: <b>'+title+'</b></p>'+
-      details+
-      '<p>'+statisticLabel+' = <b>'+fmtTest(statisticValue)+'</b> — '+dfLabel+'</p>'+
-      '<p>p-value: <b>'+pValue+'</b> — مستوى الدلالة α: <b>'+test.alpha+'</b></p>'+
-      '<p><b>'+(test.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀')+'</b></p>'+
-      warning+
-      '<p class="muted">آخر اختبار محفوظ لهذه المجموعة؛ تفسير النتيجة يعتمد على افتراضات الاختبار وجودة البيانات.</p></div>';
+  const hypothesisRecords=savedHypothesis&&savedHypothesis.datasetId===ds.id?
+    (Array.isArray(savedHypothesis.results)?savedHypothesis.results:(savedHypothesis.result?[savedHypothesis]:[])):[];
+  if(hypothesisRecords.length){
+    const fmtTest=v=>Number.isFinite(v)?v.toFixed(5):(v===Infinity?'∞':v===-Infinity?'−∞':'—');
+    const titles={one:'One-Sample T-Test',z:'One-Sample Z-Test',welch:'Welch Two-Sample T-Test',anova:'One-Way ANOVA',chi:'Chi-Square Test of Independence'};
+    hypothesisSummary='<div class="report-section"><h3>اختبارات الفرضيات ('+hypothesisRecords.length+')</h3>'+
+      hypothesisRecords.map(r=>{
+        const t=r.result;if(!t)return '';
+        let detail='',stat='',df='';
+        if(t.kind==='one'||t.kind==='z'){
+          detail='<p>المتغير: <b>'+esc(r.variable||'')+'</b> — n: '+t.n+' — المتوسط: '+fmtTest(t.mean)+' — المتوسط المفترض: '+fmtTest(t.nullMean)+'</p>';
+          stat=t.kind==='z'?'Z = '+fmtTest(t.z):'T = '+fmtTest(t.t);df=t.kind==='z'?'التوزيع الطبيعي المعياري':'df = '+fmtTest(t.df);
+        }else if(t.kind==='welch'){
+          detail='<p>المتغير: <b>'+esc(r.variable||'')+'</b> — '+esc(r.groupA||'')+' مقابل '+esc(r.groupB||'')+' — n₁: '+t.n1+'، n₂: '+t.n2+'</p>';
+          stat='T = '+fmtTest(t.t);df='df = '+fmtTest(t.df);
+        }else if(t.kind==='anova'){
+          detail='<p>المتغير: <b>'+esc(r.variable||'')+'</b> — متغير التجميع: '+esc(r.groupColumn||'')+' — إجمالي المشاهدات: '+t.totalN+'</p>';
+          stat='F = '+fmtTest(t.F);df='df بين المجموعات = '+t.dfBetween+'، وداخل المجموعات = '+t.dfWithin;
+        }else{
+          detail='<p>المتغيران: <b>'+esc(t.columnA)+'</b> و <b>'+esc(t.columnB)+'</b> — عدد السجلات: '+t.total+'</p>';
+          stat='χ² = '+fmtTest(t.statistic);df='df = '+t.df;
+          if(t.smallExpected)detail+='<p class="report-correlation-note">تنبيه: '+t.smallExpected+' خلايا بتكرار متوقع أقل من 5.</p>';
+        }
+        return '<div class="report-subsection"><h4>'+titles[t.kind]+'</h4>'+detail+'<p>'+stat+' — '+df+'</p><p>p-value: <b>'+fmtTest(t.p)+'</b> — α: <b>'+t.alpha+'</b></p><p><b>'+(t.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀')+'</b></p></div>';
+      }).join('')+'<p class="muted">تفسير النتائج يعتمد على افتراضات كل اختبار وجودة البيانات.</p></div>';
   }else{
-    hypothesisSummary=
-      '<div class="report-section"><h3>اختبار الفرضيات</h3><p>لم يتم حفظ نتيجة اختبار لهذه المجموعة. نفّذ اختباراً من صفحة الإحصاءات لإضافته إلى التقرير.</p></div>';
+    hypothesisSummary='<div class="report-section"><h3>اختبارات الفرضيات</h3><p>لم يتم حفظ نتائج اختبارات لهذه المجموعة. نفّذ اختباراً من صفحة الإحصاءات لإضافتها إلى التقرير.</p></div>';
   }
 
 
