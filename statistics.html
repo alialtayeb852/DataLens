@@ -38,7 +38,7 @@
 </div>
 <div class="card" id="hypothesisCard">
   <h2>اختبارات الفرضيات</h2>
-  <p class="muted">اختبارات T ثنائية الطرف: لعينة واحدة أو لعينتين مستقلتين باستخدام Welch.</p>
+  <p class="muted">اختبارات T لعينة أو عينتين، وتحليل التباين الأحادي ANOVA، واختبار كاي تربيع للاستقلال.</p>
   <div class="grid">
     <label for="hypothesisTest">نوع الاختبار
       <select id="hypothesisTest">
@@ -54,7 +54,7 @@
     <label class="hypothesis-one-sample" for="hypothesisMean">المتوسط المفترض في H₀
       <input id="hypothesisMean" type="number" step="any" value="0">
     </label>
-    <label class="hypothesis-two-sample" for="hypothesisGroup">متغير تقسيم المجموعات
+    <label class="hypothesis-group-column" for="hypothesisGroup">متغير تقسيم المجموعات
       <select id="hypothesisGroup"><option value="">اختر متغير المجموعة</option></select>
     </label>
     <label class="hypothesis-two-sample" for="hypothesisGroupA">المجموعة الأولى
