@@ -1039,86 +1039,89 @@ function correlationStrength(value){
 
 function quality(rows){
 
-  let c=cols(rows);
+  const columns=cols(rows);
+  const totalCells=rows.length*columns.length;
 
-  let m=
-    rows.reduce(
-      (s,r)=>
-        s+
-        c.filter(
-          k=>missing(r[k])
-        ).length,
-      0
-    );
-
-  let dup=
-    rows.length-
-    new Set(
-      rows.map(
-        r=>JSON.stringify(r)
-      )
-    ).size;
-
-  let out=0;
-
-  c.forEach(k=>{
-
-    let a=nums(rows,k);
-
-    if(a.length>=4){
-
-      let lo=
-        q(a,.25)-
-        1.5*
-        (
-          q(a,.75)-
-          q(a,.25)
-        );
-
-      let hi=
-        q(a,.75)+
-        1.5*
-        (
-          q(a,.75)-
-          q(a,.25)
-        );
-
-      out+=a.filter(
-        x=>x<lo||x>hi
-      ).length
-    }
+  let missingCount=0;
+  columns.forEach(key=>{
+    rows.forEach(row=>{
+      if(missing(row[key]))missingCount++;
+    });
   });
 
-  let total=rows.length*c.length;
+  const duplicateKeys=new Set();
+  let duplicateRows=0;
+  rows.forEach(row=>{
+    const signature=JSON.stringify(columns.map(key=>row[key]??null));
+    if(duplicateKeys.has(signature))duplicateRows++;
+    else duplicateKeys.add(signature);
+  });
 
-  let score=Math.max(
-    0,
-    Math.round(
-      100-
-      (
-        total?
-          m/total*60:
-          0
-      )-
-      (
-        rows.length?
-          dup/rows.length*25:
-          0
-      )-
-      (
-        total?
-          out/total*15:
-          0
-      )
-    )
+  const numericColumns=columns.filter(key=>nums(rows,key).length>0);
+  let invalidNumeric=0;
+  let numericObserved=0;
+  let outlierCount=0;
+  const columnDetails=columns.map(key=>{
+    const values=rows.map(row=>row[key]);
+    const missingValues=values.filter(missing).length;
+    const isNumeric=numericColumns.includes(key);
+    let invalid=0,outliers=0,validNumeric=[];
+    if(isNumeric){
+      values.forEach(value=>{
+        if(missing(value))return;
+        const number=Number(value);
+        if(Number.isFinite(number)){
+          numericObserved++;
+          validNumeric.push(number);
+        }else{
+          invalid++;
+          invalidNumeric++;
+          numericObserved++;
+        }
+      });
+      if(validNumeric.length>=4){
+        const q1=q(validNumeric,.25),q3=q(validNumeric,.75),iqr=q3-q1;
+        const low=q1-1.5*iqr,high=q3+1.5*iqr;
+        outliers=validNumeric.filter(value=>value<low||value>high).length;
+        outlierCount+=outliers;
+      }
+    }
+    return {
+      name:key,
+      type:isNumeric?'رقمي':'فئوي / نصي',
+      missing:missingValues,
+      invalid,
+      outliers,
+      observed:values.length-missingValues
+    };
+  });
+
+  const completeness=totalCells?
+    (1-missingCount/totalCells)*100:100;
+  const uniqueness=rows.length?
+    (1-duplicateRows/rows.length)*100:100;
+  const validity=numericObserved?
+    (1-invalidNumeric/numericObserved)*100:100;
+  const score=Math.round(
+    completeness*.4+
+    uniqueness*.3+
+    validity*.3
   );
 
   return {
     score,
-    m,
-    dup,
-    out
-  }
+    completeness:Math.round(completeness*10)/10,
+    uniqueness:Math.round(uniqueness*10)/10,
+    validity:Math.round(validity*10)/10,
+    missing:missingCount,
+    duplicates:duplicateRows,
+    invalidNumeric,
+    outliers:outlierCount,
+    rows:rows.length,
+    columns:columns.length,
+    numericColumns:numericColumns.length,
+    columnDetails
+  };
 }
 
 
@@ -1264,22 +1267,45 @@ function render(){
     rows.length
   ){
 
-    let x=quality(rows);
+    const x=quality(rows);
+    const scoreCard=$('#qualityScoreCard');
+    const issuesCard=$('#qualityIssuesCard');
+    const columnsBox=$('#qualityColumns');
 
-    let cards=$$('.card');
+    if(scoreCard){
+      scoreCard.innerHTML=
+        '<h2>درجة جودة البيانات</h2>'+
+        '<div class="quality-ring" style="--score:'+x.score+'%"><strong>'+x.score+'%</strong></div>'+
+        '<p class="muted">المؤشر الكلي يجمع الاكتمال والتفرّد والصلاحية.</p>'+
+        '<div class="quality-breakdown">'+
+          '<p>الاكتمال <b>'+x.completeness+'%</b> — وزن 40%</p>'+
+          '<p>التفرّد <b>'+x.uniqueness+'%</b> — وزن 30%</p>'+
+          '<p>الصلاحية <b>'+x.validity+'%</b> — وزن 30%</p>'+
+        '</div>';
+    }
 
-    cards[0].innerHTML=
-      `<h2>درجة الجودة</h2>
-       <div class="quality-ring"
-            style="--score:${x.score}%">
-         <strong>${x.score}%</strong>
-       </div>`;
+    if(issuesCard){
+      issuesCard.innerHTML=
+        '<h2>ملخص فحوص الجودة</h2>'+
+        '<p>عدد السجلات: <b>'+x.rows+'</b></p>'+
+        '<p>عدد الأعمدة: <b>'+x.columns+'</b></p>'+
+        '<p>الخلايا المفقودة: <b>'+x.missing+'</b></p>'+
+        '<p>الصفوف المكررة: <b>'+x.duplicates+'</b></p>'+
+        '<p>القيم غير الصالحة في الأعمدة الرقمية: <b>'+x.invalidNumeric+'</b></p>'+
+        '<p>القيم الشاذة المحتملة: <b>'+x.outliers+'</b></p>'+
+        '<p class="muted">القيم الشاذة مؤشر للمراجعة وليست خطأً مؤكداً، لذلك لا تُخصم من الدرجة.</p>';
+    }
 
-    cards[1].innerHTML=
-      `<h2>مشكلات البيانات</h2>
-       <p>القيم المفقودة: <b>${x.m}</b></p>
-       <p>الصفوف المكررة: <b>${x.dup}</b></p>
-       <p>القيم الشاذة التقريبية: <b>${x.out}</b></p>`
+    if(columnsBox){
+      columnsBox.innerHTML=
+        '<div class="table-wrap"><table class="data-table">'+
+        '<thead><tr><th>العمود</th><th>النوع</th><th>المفقود</th><th>غير الصالح</th><th>الشاذ المحتمل</th></tr></thead>'+
+        '<tbody>'+
+        x.columnDetails.map(item=>
+          '<tr><td>'+esc(item.name)+'</td><td>'+item.type+'</td><td>'+item.missing+'</td><td>'+item.invalid+'</td><td>'+item.outliers+'</td></tr>'
+        ).join('')+
+        '</tbody></table></div>';
+    }
   }
 
 
