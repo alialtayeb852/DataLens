@@ -2966,87 +2966,72 @@ function formatAxisNumber(value){
 
 function renderInsights(rows){
 
-  let box=$('.static-placeholder');
+  const box=$('.static-placeholder');
+  if(!box)return;
 
-  let c=cols(rows);
+  const columns=cols(rows);
+  const report=quality(rows);
+  const numeric=columns.filter(key=>nums(rows,key).length>1);
+  const totalCells=rows.length*columns.length;
+  const missingRate=totalCells?report.missing/totalCells*100:0;
+  const numericSummaries=numeric.map(key=>{
+    const values=nums(rows,key),summary=stats(values);
+    return {key,summary};
+  });
 
-  let qq=quality(rows);
+  const variableRows=numericSummaries.map(item=>
+    '<tr><td>'+esc(item.key)+'</td><td>'+item.summary.n+'</td><td>'+item.summary.mean.toFixed(3)+'</td><td>'+item.summary.median.toFixed(3)+'</td><td>'+item.summary.sampleSd.toFixed(3)+'</td></tr>'
+  ).join('');
 
-  let num=
-    c.filter(
-      k=>nums(rows,k).length>1
-    );
+  const categoryInsights=columns.filter(key=>!numeric.includes(key)).map(key=>{
+    const counts=new Map();
+    rows.forEach(row=>{
+      const value=String(row[key]??'').trim();
+      if(value)counts.set(value,(counts.get(value)||0)+1);
+    });
+    const top=[...counts.entries()].sort((a,b)=>b[1]-a[1])[0];
+    return top?'<p><b>'+esc(key)+'</b>: الأكثر تكراراً «'+esc(top[0])+'» بعدد '+top[1]+'.</p>':'';
+  }).filter(Boolean).slice(0,5).join('');
 
-  let items=[
-    `مجموعة البيانات تحتوي على ${rows.length} سجل و ${c.length} عمود.`,
-    `درجة جودة البيانات التقديرية ${qq.score}%، مع ${qq.missing} قيمة مفقودة و ${qq.duplicates} صف مكرر.`
-  ];
-
-  if(num.length){
-
-    let best=null;
-
-    for(
-      let i=0;
-      i<num.length;
-      i++
-    ){
-
-      for(
-        let j=i+1;
-        j<num.length;
-        j++
-      ){
-
-        let v=
-          corrRows(
-            rows,
-            num[i],
-            num[j]
-          );
-
-        if(
-          !best||
-          Math.abs(v)>
-          Math.abs(best.v)
-        ){
-
-          best={
-            a:num[i],
-            b:num[j],
-            v
-          }
-        }
+  let strongest=null;
+  for(let i=0;i<numeric.length;i++){
+    for(let j=i+1;j<numeric.length;j++){
+      const result=pairCorrelation(rows,numeric[i],numeric[j],'pearson');
+      if(result.value!==null&&(!strongest||Math.abs(result.value)>Math.abs(strongest.value))){
+        strongest={a:numeric[i],b:numeric[j],value:result.value,n:result.n};
       }
     }
-
-    if(best){
-
-      items.push(
-        `أقوى ارتباط رقمي بين ${best.a} و ${best.b} وقيمته ${best.v.toFixed(3)}.`
-      )
-    }
-
-    num
-      .slice(0,3)
-      .forEach(k=>
-        items.push(
-          `متوسط ${k} يساوي ${mean(nums(rows,k)).toFixed(2)}.`
-        )
-      )
   }
 
-  box.style.display='block';
+  const correlationText=strongest?
+    '<p>أقوى ارتباط خطي مرصود بين <b>'+esc(strongest.a)+'</b> و<b>'+esc(strongest.b)+'</b>: معامل Pearson = <b>'+strongest.value.toFixed(3)+'</b>، باستخدام '+strongest.n+' زوجاً صالحاً.</p>':
+    '<p class="muted">لا تتوفر أزواج كافية من المتغيرات الرقمية لحساب ارتباط قابل للتفسير.</p>';
 
+  const qualityNotes=[
+    '<p>درجة الجودة: <b>'+report.score+'%</b>.</p>',
+    '<p>اكتمال الخلايا: <b>'+(100-missingRate).toFixed(1)+'%</b>، وعدد القيم المفقودة '+report.missing+'.</p>',
+    '<p>الصفوف المكررة: <b>'+report.duplicates+'</b>.</p>',
+    report.invalidNumeric?'<p>قيم غير صالحة في أعمدة رقمية: <b>'+report.invalidNumeric+'</b>.</p>':'',
+    report.outliers?'<p>قيم شاذة محتملة تستحق المراجعة: <b>'+report.outliers+'</b>.</p>':''
+  ].join('');
+
+  box.style.display='block';
   box.innerHTML=
-    items
-      .map(
-        x=>
-          `<div class="insight">
-            ${esc(x)}
-          </div>`
-      )
-      .join('')
+    '<div class="grid">'+
+      '<div class="card metric"><div class="label">عدد السجلات</div><div class="value">'+rows.length+'</div></div>'+
+      '<div class="card metric"><div class="label">عدد الأعمدة</div><div class="value">'+columns.length+'</div></div>'+
+      '<div class="card metric"><div class="label">الأعمدة الرقمية</div><div class="value">'+numeric.length+'</div></div>'+
+      '<div class="card metric"><div class="label">درجة الجودة</div><div class="value">'+report.score+'%</div></div>'+
+    '</div>'+
+    '<div class="card"><h3>جودة البيانات</h3>'+qualityNotes+'</div>'+
+    '<div class="card"><h3>ملخص المتغيرات الرقمية</h3>'+
+      (numeric.length?
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>المتغير</th><th>عدد القيم</th><th>المتوسط</th><th>الوسيط</th><th>الانحراف المعياري</th></tr></thead><tbody>'+variableRows+'</tbody></table></div>':
+        '<p class="muted">لا توجد متغيرات رقمية كافية لعرض ملخص إحصائي.</p>')+
+    '</div>'+
+    '<div class="card"><h3>العلاقة بين المتغيرات الرقمية</h3>'+correlationText+'</div>'+
+    (categoryInsights?'<div class="card"><h3>أكثر الفئات تكراراً</h3>'+categoryInsights+'</div>':'')+
+    '<p class="muted">هذه الرؤى وصفية ومبنية على البيانات المتاحة؛ الارتباط لا يثبت السببية، ولا تمثل النتائج اختباراً للدلالة الإحصائية.</p>';
 }
 
 
