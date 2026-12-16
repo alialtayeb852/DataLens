@@ -4,6 +4,22 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DataLens — التصور البياني</title>
 <link rel="stylesheet" href="css/style.css">
+<style>
+.chart-builder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:18px 0}
+.chart-builder-toolbar p{margin:6px 0 0}
+.chart-list{display:grid;grid-template-columns:1fr;gap:18px}
+.chart-item{border:1px solid var(--border,#dce2e6);border-radius:12px;padding:16px;margin:0;box-shadow:none}
+.chart-item-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.chart-item-head h3{margin:0}
+.chart-fields{margin-bottom:12px}
+.chart-actions{display:flex;justify-content:flex-start;margin:10px 0}
+.chart-canvas{display:block;width:100%;height:auto;max-width:100%;border:1px solid #e2e6e8;border-radius:8px;background:#fff}
+.report-chart-grid{display:grid;grid-template-columns:1fr;gap:18px}
+.report-chart-card{break-inside:avoid;border:1px solid #dce2e6;border-radius:10px;padding:12px;margin:12px 0}
+.report-chart-card h4{margin:0 0 8px}
+@media(min-width:900px){.report-chart-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.chart-item{padding:12px}.chart-item-head{align-items:flex-start}}
+</style>
 </head>
 <body>
 <section class="shell">
@@ -25,7 +41,7 @@
 </aside>
 <main class="main">
 <header><div><strong>التصور البياني</strong><small>DataLens Analysis</small></div><div class="header-actions"><a class="ghost" href="login.html">الحساب</a></div></header>
-<div class="content"><div class="card"><h2>إنشاء تصور بياني</h2><p class="muted">اختر نوع الرسم والمتغيرات المناسبة. الرسوم الرقمية تستبعد القيم الفارغة وغير الرقمية، ورسوم Bar وLine تجمع القيم المتكررة حسب الفئة.</p><div class="grid"><label for="chartType">نوع الرسم<select id="chartType"><option value="bar">Bar Chart — أعمدة</option><option value="line">Line Chart — خطي</option><option value="pie">Pie Chart — دائري</option><option value="scatter">Scatter Plot — مبعثر</option><option value="histogram">Histogram — مدرج تكراري</option><option value="boxplot">Box Plot — مخطط الصندوق</option></select></label><label for="chartX">المحور X / المتغير<select id="chartX"><option value="">اختر متغيراً</option></select></label><label for="chartY">المحور Y<select id="chartY"><option value="">اختر متغيراً رقمياً</option></select></label></div><button class="primary" type="button">إنشاء الرسم</button><div id="chartHelp" class="muted dataset-note" aria-live="polite">يمكن استخدام Pie للمتغيرات الفئوية، وHistogram وBox Plot للمتغيرات الرقمية.</div></div></div>
+<div class="content"><div class="card"><h2>إنشاء التصورات البيانية</h2><p class="muted">يمكنك إضافة أي عدد من الرسوم. اختر نوع كل رسم وأعمدته بشكل مستقل من مجموعة البيانات المفتوحة. الرسوم الرقمية تستبعد القيم الفارغة وغير الرقمية.</p><div id="chartBuilder"></div></div></div>
 </main>
 </section>
 <script src="js/script.js"></script>
