@@ -25,7 +25,18 @@
 </aside>
 <main class="main">
 <header><div><strong>الإحصاءات</strong><small>DataLens Analysis</small></div><div class="header-actions"><a class="ghost" href="login.html">الحساب</a></div></header>
-<div class="content"><div class="card"><h2>الإحصاءات الوصفية</h2><label>اختر العمود الرقمي<select><option>اختر عموداً</option></select></label><p class="muted">المتوسط، الوسيط، المنوال، الانحراف المعياري، أدنى وأعلى قيمة والربيعات.</p></div></div>
+<div class="content">
+<div class="card">
+  <h2>الإحصاءات الوصفية</h2>
+  <label for="statsColumn">اختر العمود الرقمي
+    <select id="statsColumn">
+      <option value="">اختر عموداً رقمياً</option>
+    </select>
+  </label>
+  <p class="muted">تحليل مقاييس النزعة المركزية والتشتت والربيعات، مع توضيح القيم المفقودة وغير الرقمية.</p>
+  <div id="statsResult" class="analysis-result" aria-live="polite"></div>
+</div>
+</div>
 </main>
 </section>
 <script src="js/script.js"></script>
