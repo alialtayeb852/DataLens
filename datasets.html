@@ -45,6 +45,7 @@
       <table>
         <thead>
           <tr>
+            <th>مقارنة</th>
             <th>اسم الملف</th>
             <th>النوع</th>
             <th>التاريخ</th>
@@ -53,11 +54,18 @@
         </thead>
         <tbody>
           <tr>
-            <td colspan="4">لا توجد ملفات بعد</td>
+            <td colspan="5">لا توجد ملفات بعد</td>
           </tr>
         </tbody>
       </table>
     </div>
+  </div>
+</div>
+  <div class="card" id="datasetCompareCard">
+    <h2>مقارنة مجموعتي بيانات</h2>
+    <p class="muted">حدد مجموعتي بيانات من المكتبة لمقارنة الحجم والجودة والأعمدة الرقمية المشتركة.</p>
+    <button class="primary" id="compareDatasetsBtn" type="button">مقارنة المحدد</button>
+    <div id="datasetCompareResult" class="analysis-result" aria-live="polite"><p class="muted">اختر مجموعتي بيانات من الجدول أعلاه.</p></div>
   </div>
 </div>
 </main>
