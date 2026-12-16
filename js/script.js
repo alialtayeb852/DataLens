@@ -2979,7 +2979,7 @@ function renderInsights(rows){
 
   let items=[
     `مجموعة البيانات تحتوي على ${rows.length} سجل و ${c.length} عمود.`,
-    `درجة جودة البيانات التقديرية ${qq.score}%، مع ${qq.m} قيمة مفقودة و ${qq.dup} صف مكرر.`
+    `درجة جودة البيانات التقديرية ${qq.score}%، مع ${qq.missing} قيمة مفقودة و ${qq.duplicates} صف مكرر.`
   ];
 
   if(num.length){
@@ -3716,7 +3716,7 @@ function buildReportPaper(
             </span>
 
             <strong>
-              ${qq.m}
+              ${qq.missing}
             </strong>
 
           </div>
@@ -3729,7 +3729,7 @@ function buildReportPaper(
             </span>
 
             <strong>
-              ${qq.dup}
+              ${qq.duplicates}
             </strong>
 
           </div>
@@ -3742,7 +3742,7 @@ function buildReportPaper(
             </span>
 
             <strong>
-              ${qq.out}
+              ${qq.outliers}
             </strong>
 
           </div>
