@@ -3190,90 +3190,67 @@ function renderInsights(rows){
 
 function renderDashboard(rows,ds){
 
-  let c=$('.content');
+  const container=$('.content');
+  if(!container)return;
+  const report=quality(rows);
+  const keys=cols(rows);
+  const numeric=keys.filter(key=>nums(rows,key).length>0);
+  const numericSummary=numeric.map(key=>{
+    const summary=stats(nums(rows,key));
+    const fmt=value=>Number.isFinite(value)?value.toFixed(3):'—';
+    return '<tr><td>'+esc(key)+'</td><td>'+summary.n+'</td><td>'+fmt(summary.mean)+'</td><td>'+fmt(summary.median)+'</td><td>'+fmt(summary.sampleSd)+'</td></tr>';
+  }).join('');
 
-  let qq=quality(rows);
+  const correlations=[];
+  const eligible=numeric.filter(key=>nums(rows,key).length>1);
+  for(let i=0;i<eligible.length;i++){
+    for(let j=i+1;j<eligible.length;j++){
+      const item=pairCorrelation(rows,eligible[i],eligible[j],'pearson');
+      if(item.value!==null)correlations.push({a:eligible[i],b:eligible[j],value:item.value,n:item.n});
+    }
+  }
+  correlations.sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
+  const correlationRows=correlations.slice(0,5).map(item=>
+    '<tr><td>'+esc(item.a)+'</td><td>'+esc(item.b)+'</td><td>'+item.value.toFixed(3)+'</td><td>'+esc(correlationStrength(item.value))+'</td><td>'+item.n+'</td></tr>'
+  ).join('');
 
-  let keys=cols(rows);
-
-  let num=
-    keys.filter(
-      k=>nums(rows,k).length
-    );
-
-  c.innerHTML=
-    `<div class="grid">
-
-      <div class="card">
-        <b>الملف</b>
-        <h2>${esc(ds.name)}</h2>
-      </div>
-
-      <div class="card">
-        <b>السجلات</b>
-        <h2>${rows.length}</h2>
-      </div>
-
-      <div class="card">
-        <b>الأعمدة</b>
-        <h2>${keys.length}</h2>
-      </div>
-
-      <div class="card">
-        <b>الجودة</b>
-        <h2>${qq.score}%</h2>
-      </div>
-
-    </div>
-
-    <div
-      class="card"
-      style="margin-top:14px"
-    >
-
-      <h2>
-        ملخص المتغيرات الرقمية
-      </h2>
-
-      <div class="table-wrap">
-
-        <table class="data-table">
-
-          <thead>
-
-            <tr>
-              <th>المتغير</th>
-              <th>المتوسط</th>
-              <th>الوسيط</th>
-              <th>الانحراف المعياري</th>
-            </tr>
-
-          </thead>
-
-          <tbody>
-
-            ${num.map(k=>{
-
-              let a=nums(rows,k);
-
-              return `
-                <tr>
-                  <td>${esc(k)}</td>
-                  <td>${mean(a).toFixed(2)}</td>
-                  <td>${med(a).toFixed(2)}</td>
-                  <td>${sd(a).toFixed(2)}</td>
-                </tr>
-              `
-
-            }).join('')}
-
-          </tbody>
-
-        </table>
-
-      </div>
-
-    </div>`
+  container.innerHTML=
+    '<div class="grid">'+
+      '<div class="card metric"><div class="label">مجموعة البيانات</div><div class="value">'+esc(ds.name)+'</div></div>'+
+      '<div class="card metric"><div class="label">السجلات</div><div class="value">'+rows.length+'</div></div>'+
+      '<div class="card metric"><div class="label">الأعمدة</div><div class="value">'+keys.length+'</div></div>'+
+      '<div class="card metric"><div class="label">الأعمدة الرقمية</div><div class="value">'+numeric.length+'</div></div>'+
+      '<div class="card metric"><div class="label">درجة الجودة</div><div class="value">'+report.score+'%</div></div>'+
+      '<div class="card metric"><div class="label">الخلايا المفقودة</div><div class="value">'+report.missing+'</div></div>'+
+      '<div class="card metric"><div class="label">الصفوف المكررة</div><div class="value">'+report.duplicates+'</div></div>'+
+      '<div class="card metric"><div class="label">القيم الرقمية غير الصالحة</div><div class="value">'+report.invalidNumeric+'</div></div>'+
+    '</div>'+
+    '<div class="grid" style="margin-top:14px">'+
+      '<div class="card"><h2>مؤشرات جودة البيانات</h2>'+
+        '<p>الاكتمال: <b>'+report.completeness+'%</b></p>'+
+        '<p>التفرّد: <b>'+report.uniqueness+'%</b></p>'+
+        '<p>الصلاحية الرقمية: <b>'+report.validity+'%</b></p>'+
+        '<p>القيم الشاذة المحتملة: <b>'+report.outliers+'</b></p>'+
+        '<p class="muted">القيم الشاذة مؤشرات للمراجعة وليست أخطاء مؤكدة.</p>'+
+      '</div>'+
+      '<div class="card"><h2>روابط التحليل</h2>'+
+        '<p><a href="statistics.html">الإحصاءات الوصفية واختبارات الفرضيات</a></p>'+
+        '<p><a href="correlation.html">تحليل الارتباط</a></p>'+
+        '<p><a href="visualization.html">التصور البياني</a></p>'+
+        '<p><a href="insights.html">الرؤى الذكية</a></p>'+
+        '<p><a href="report.html">إنشاء التقرير</a></p>'+
+      '</div>'+
+    '</div>'+
+    '<div class="card" style="margin-top:14px"><h2>ملخص المتغيرات الرقمية</h2>'+
+      (numericSummary?
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>المتغير</th><th>عدد القيم</th><th>المتوسط</th><th>الوسيط</th><th>الانحراف المعياري للعينة</th></tr></thead><tbody>'+numericSummary+'</tbody></table></div>':
+        '<p class="muted">لا توجد أعمدة رقمية قابلة للتحليل.</p>')+
+    '</div>'+
+    '<div class="card" style="margin-top:14px"><h2>أقوى الارتباطات الخطية</h2>'+
+      (correlationRows?
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>المتغير الأول</th><th>المتغير الثاني</th><th>Pearson r</th><th>التفسير</th><th>عدد الأزواج</th></tr></thead><tbody>'+correlationRows+'</tbody></table></div>':
+        '<p class="muted">لا توجد أزواج رقمية كافية لحساب معاملات ارتباط قابلة للتفسير.</p>')+
+    '</div>';
 }
 
 
