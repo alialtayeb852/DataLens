@@ -44,6 +44,8 @@
       <select id="hypothesisTest">
         <option value="one">One-Sample T-Test — عينة واحدة</option>
         <option value="welch">Welch Two-Sample T-Test — عينتان مستقلتان</option>
+        <option value="anova">One-Way ANOVA — تحليل التباين الأحادي</option>
+        <option value="chi">Chi-Square Test — كاي تربيع للاستقلال</option>
       </select>
     </label>
     <label for="hypothesisValue">المتغير الرقمي
@@ -60,6 +62,12 @@
     </label>
     <label class="hypothesis-two-sample" for="hypothesisGroupB">المجموعة الثانية
       <select id="hypothesisGroupB"><option value="">اختر المجموعة الثانية</option></select>
+    </label>
+    <label class="hypothesis-chi" for="hypothesisCategoryA">المتغير الفئوي الأول
+      <select id="hypothesisCategoryA"><option value="">اختر المتغير الأول</option></select>
+    </label>
+    <label class="hypothesis-chi" for="hypothesisCategoryB">المتغير الفئوي الثاني
+      <select id="hypothesisCategoryB"><option value="">اختر المتغير الثاني</option></select>
     </label>
     <label for="hypothesisAlpha">مستوى الدلالة α
       <select id="hypothesisAlpha">
