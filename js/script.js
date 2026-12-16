@@ -2110,117 +2110,130 @@ function renderCleaning(ds){
 
 function renderViz(rows,ds){
 
-  let sels=$$('select');
+  const card=$('.content .card');
+  if(!card)return;
 
-  let type=sels[0];
-  let sx=sels[1];
-  let sy=sels[2];
+  const builder=$('#chartBuilder');
+  if(!builder)return;
 
-  if(!type||!sx||!sy){
-    return;
-  }
+  const keys=cols(rows);
+  const numeric=keys.filter(key=>nums(rows,key).length>0);
+  let chartSequence=0;
 
-  let keys=cols(rows);
+  const typeOptions=[
+    ['bar','Bar Chart — أعمدة'],
+    ['line','Line Chart — خطي'],
+    ['pie','Pie Chart — دائري'],
+    ['scatter','Scatter Plot — مبعثر'],
+    ['histogram','Histogram — مدرج تكراري'],
+    ['boxplot','Box Plot — مخطط الصندوق']
+  ];
 
-  let numeric=
-    keys.filter(
-      k=>nums(rows,k).length
-    );
+  const makeChart=(config={})=>{
+    const id=config.id||('chart-'+Date.now()+'-'+(++chartSequence));
+    const item=document.createElement('section');
+    item.className='chart-item card';
+    item.dataset.chartId=id;
+    item.innerHTML=`
+      <div class="chart-item-head">
+        <h3>رسم بياني <span class="chart-number"></span></h3>
+        <button type="button" class="ghost remove-chart">حذف الرسم</button>
+      </div>
+      <div class="grid chart-fields">
+        <label>نوع الرسم
+          <select class="chart-type">${typeOptions.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')}</select>
+        </label>
+        <label>المحور X / المتغير
+          <select class="chart-x"><option value="">اختر متغيراً</option></select>
+        </label>
+        <label>المحور Y
+          <select class="chart-y"><option value="">اختر متغيراً رقمياً</option></select>
+        </label>
+      </div>
+      <div class="chart-actions">
+        <button type="button" class="primary draw-chart">إنشاء الرسم</button>
+      </div>
+      <canvas class="chart-canvas" width="900" height="360" aria-label="الرسم البياني"></canvas>
+    `;
 
-  function fillAxisOptions(){
+    const type=item.querySelector('.chart-type');
+    const sx=item.querySelector('.chart-x');
+    const sy=item.querySelector('.chart-y');
+    const canvas=item.querySelector('canvas');
 
-    const oldX=sx.value;
-    const oldY=sy.value;
+    type.value=config.type||'bar';
 
-    const chartType=
-      String(type.value||'')
-      .toLowerCase();
+    const fillAxes=()=>{
+      const selectedType=type.value;
+      const numericOnly=['scatter','histogram','boxplot'].includes(selectedType);
+      const noY=['pie','histogram','boxplot'].includes(selectedType);
+      const xKeys=numericOnly?numeric:keys;
+      const oldX=sx.value;
+      const oldY=sy.value;
 
-    const isScatter=chartType==='scatter';
-    const numericOnly=['scatter','histogram','boxplot'].includes(chartType);
-    const noY=['pie','histogram','boxplot'].includes(chartType);
-    const xKeys=numericOnly?numeric:keys;
-    sy.disabled=noY;
-    sy.closest('label')?.classList.toggle('field-disabled',noY);
+      sx.innerHTML='<option value="">اختر متغيراً</option>'+xKeys.map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
+      sy.innerHTML='<option value="">اختر متغيراً رقمياً</option>'+numeric.map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
+      sy.disabled=noY;
+      sy.closest('label')?.classList.toggle('field-disabled',noY);
 
-    sx.innerHTML=
-      '<option value="">اختر</option>'+
-      xKeys
-        .map(
-          k=>`<option value="${esc(k)}">${esc(k)}</option>`
-        )
-        .join('');
+      if(xKeys.includes(config.x||oldX))sx.value=config.x||oldX;
+      if(!noY&&numeric.includes(config.y||oldY))sy.value=config.y||oldY;
+      if(noY)sy.value='';
+      config.x='';
+      config.y='';
+    };
 
-    sy.innerHTML=
-      '<option value="">اختر</option>'+
-      numeric
-        .map(
-          k=>`<option value="${esc(k)}">${esc(k)}</option>`
-        )
-        .join('');
+    fillAxes();
+    type.addEventListener('change',()=>{
+      config.x=sx.value;
+      config.y=sy.value;
+      fillAxes();
+    });
 
-    if(xKeys.includes(oldX)){
-      sx.value=oldX;
-    }
+    sx.addEventListener('change',()=>{config.x=sx.value;});
+    sy.addEventListener('change',()=>{config.y=sy.value;});
 
-    if(numeric.includes(oldY)&&!noY){
-      sy.value=oldY;
-    }else if(noY){
-      sy.value='';
-    }
-  }
+    item.querySelector('.draw-chart').onclick=()=>{
+      draw(canvas,rows,type.value,sx.value,sy.value,ds?.id||null,id);
+    };
 
-  fillAxisOptions();
+    item.querySelector('.remove-chart').onclick=()=>{
+      item.remove();
+      const remaining=read(K.chart,[]);
+      const saved=Array.isArray(remaining)?remaining:[];
+      write(K.chart,saved.filter(chart=>chart.id!==id));
+      renumber();
+      if(!builder.querySelector('.chart-item')){
+        makeChart();
+      }
+    };
 
-  type.addEventListener(
-    'change',
-    fillAxisOptions
-  );
-
-  let canvas=
-    document.createElement('canvas');
-
-  canvas.width=900;
-  canvas.height=360;
-  canvas.className='chart-canvas';
-
-  const card=
-    $('.content .card');
-
-  if(!card){
-    return;
-  }
-
-  const oldCanvas=
-    $('.chart-canvas',card);
-
-  if(oldCanvas){
-    oldCanvas.remove();
-  }
-
-  card.appendChild(canvas);
-
-  const drawBtn=
-    $('.primary',card);
-
-  if(!drawBtn){
-    return;
-  }
-
-  drawBtn.onclick=()=>{
-
-    draw(
-      canvas,
-      rows,
-      type.value,
-      sx.value,
-      sy.value,
-      ds?.id||null
-    );
-
+    builder.querySelector('.chart-list').appendChild(item);
+    renumber();
+    return item;
   };
-}
 
+  const renumber=()=>{
+    builder.querySelectorAll('.chart-item').forEach((item,index)=>{
+      const number=item.querySelector('.chart-number');
+      if(number)number.textContent=String(index+1);
+    });
+  };
+
+  builder.innerHTML=`
+    <div class="chart-builder-toolbar">
+      <div>
+        <strong>الرسوم البيانية</strong>
+        <p class="muted">أضف رسماً جديداً وحدد نوعه وأعمدته بصورة مستقلة. جميع الرسوم تستخدم مجموعة البيانات المفتوحة حالياً.</p>
+      </div>
+      <button type="button" class="primary add-chart">+ إضافة رسم</button>
+    </div>
+    <div class="chart-list"></div>
+  `;
+
+  builder.querySelector('.add-chart').onclick=()=>makeChart();
+  makeChart();
+}
 
 /* ============================================================
    حفظ الرسم البياني للتقرير
@@ -2231,52 +2244,37 @@ function saveChartForReport(
   type,
   xk,
   yk,
-  datasetId
+  datasetId,
+  chartId
 ){
 
-  if(!canvas){
-    return false;
-  }
+  if(!canvas)return false;
 
   try{
+    const image=canvas.toDataURL('image/png');
+    if(!image||image==='data:,')return false;
 
-    const image=
-      canvas.toDataURL(
-        'image/png'
-      );
-
-    if(
-      !image||
-      image==='data:,'
-    ){
-      return false;
-    }
-
-    write(
-      K.chart,
-      {
-        datasetId:datasetId||null,
-        type:String(type||''),
-        x:xk||'',
-        y:yk||'',
-        image,
-        createdAt:new Date().toISOString()
-      }
-    );
-
+    const stored=read(K.chart,[]);
+    const charts=Array.isArray(stored)?stored:(stored?.image?[{...stored,id:'legacy-chart'}]:[]);
+    const record={
+      id:chartId||('chart-'+Date.now()),
+      datasetId:datasetId||null,
+      type:String(type||''),
+      x:xk||'',
+      y:yk||'',
+      image,
+      createdAt:new Date().toISOString()
+    };
+    const index=charts.findIndex(chart=>chart.id===record.id);
+    if(index>=0)charts[index]=record;
+    else charts.push(record);
+    write(K.chart,charts);
     return true;
-
   }catch(error){
-
-    console.error(
-      'DataLens chart save error:',
-      error
-    );
-
+    console.error('DataLens chart save error:',error);
     return false;
   }
 }
-
 
 /* ============================================================
    حذف الرسم المحفوظ
@@ -2305,7 +2303,8 @@ function draw(
   type,
   xk,
   yk,
-  datasetId
+  datasetId,
+  chartId
 ){
 
   if(!xk){
@@ -2353,7 +2352,7 @@ function draw(
 
   const isScatter=chartType==='scatter';
   const finishAndSave=(savedType=type,savedY=yk)=>{
-    const saved=saveChartForReport(cv,savedType,xk,savedY,datasetId);
+    const saved=saveChartForReport(cv,savedType,xk,savedY,datasetId,chartId);
     if(saved)toast('تم إنشاء الرسم وحفظه للتقرير');
   };
 
@@ -2952,7 +2951,8 @@ function draw(
         type,
         xk,
         yk,
-        datasetId
+        datasetId,
+        chartId
       );
 
     if(saved){
@@ -3426,116 +3426,41 @@ function buildReportPaper(
      الرسم البياني المحفوظ
      ============================================================ */
 
-  const savedChart=
-    read(
-      K.chart,
-      null
-    );
-
+  const storedCharts=read(K.chart,[]);
+  const savedCharts=Array.isArray(storedCharts)?storedCharts:(storedCharts?.image?[storedCharts]:[]);
+  const reportCharts=savedCharts.filter(chart=>
+    chart?.image&&(!chart.datasetId||chart.datasetId===ds.id)
+  );
   let chartSummary='';
 
-
-  if(
-    savedChart&&
-    savedChart.image&&
-    (
-      !savedChart.datasetId||
-      savedChart.datasetId===ds.id
-    )
-  ){
-
-    const chartType=
-      esc(
-        savedChart.type||
-        'غير محدد'
-      );
-
-    const chartX=
-      esc(
-        savedChart.x||
-        ''
-      );
-
-    const chartY=
-      esc(
-        savedChart.y||
-        ''
-      );
-
+  if(reportCharts.length){
     chartSummary=`
-
       <div class="report-section report-chart-section">
-
-        <h3>
-          التصور البياني
-        </h3>
-
-        <div class="report-chart-info">
-
-          <span>
-            نوع الرسم:
-            <b>${chartType}</b>
-          </span>
-
-          ${
-            chartX?
-            `
-              <span>
-                المحور X:
-                <b>${chartX}</b>
-              </span>
-            `:
-            ''
-          }
-
-          ${
-            chartY?
-            `
-              <span>
-                المحور Y:
-                <b>${chartY}</b>
-              </span>
-            `:
-            ''
-          }
-
+        <h3>التصور البياني</h3>
+        <div class="report-chart-grid">
+          ${reportCharts.map((chart,index)=>`
+            <div class="report-chart-card">
+              <h4>الرسم ${index+1} — ${esc(chart.type||'غير محدد')}</h4>
+              <div class="report-chart-info">
+                <span>المحور X: <b>${esc(chart.x||'—')}</b></span>
+                ${chart.y?'<span>المحور Y: <b>'+esc(chart.y)+'</b></span>':''}
+              </div>
+              <div class="report-chart-image-wrap">
+                <img class="report-chart-image" src="${chart.image}" alt="الرسم البياني ${index+1}">
+              </div>
+            </div>
+          `).join('')}
         </div>
-
-        <div class="report-chart-image-wrap">
-
-          <img
-            class="report-chart-image"
-            src="${savedChart.image}"
-            alt="الرسم البياني"
-          >
-
-        </div>
-
       </div>
-
     `;
-
   }else{
-
     chartSummary=`
-
       <div class="report-section report-chart-section">
-
-        <h3>
-          التصور البياني
-        </h3>
-
-        <p>
-          لم يتم إنشاء رسم بياني لهذا الملف بعد.
-          انتقل إلى صفحة التصور البياني وأنشئ الرسم أولاً،
-          ثم عد إلى التقرير.
-        </p>
-
+        <h3>التصور البياني</h3>
+        <p>لم يتم إنشاء رسوم بيانية لهذا الملف بعد. انتقل إلى صفحة التصور البياني وأنشئ الرسوم أولاً، ثم عد إلى التقرير.</p>
       </div>
-
     `;
   }
-
 
   /* ============================================================
      الإحصاءات الوصفية
