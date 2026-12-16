@@ -1200,8 +1200,8 @@ function setupHypothesisTests(rows,numericKeys,ds){
   };
   const updateMode=()=>{
     const mode=testType.value;
-    $('.hypothesis-one-sample').forEach(node=>node.hidden=!(mode==='one'||mode==='z'));
-    $('.hypothesis-z').forEach(node=>node.hidden=mode!=='z');
+    $$('.hypothesis-one-sample').forEach(node=>node.hidden=!(mode==='one'||mode==='z'));
+    $$('.hypothesis-z').forEach(node=>node.hidden=mode!=='z');
     $$('.hypothesis-two-sample').forEach(node=>node.hidden=mode!=='welch');
     $$('.hypothesis-group-column').forEach(node=>node.hidden=!(mode==='welch'||mode==='anova'));
     $$('.hypothesis-anova').forEach(node=>node.hidden=mode!=='anova');
