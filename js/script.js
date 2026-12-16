@@ -1234,8 +1234,8 @@ function setupHypothesisTests(rows,numericKeys,ds){
       const alpha=Number(get('alpha')),record={datasetId:ds?.id||null,method:mode,createdAt:new Date().toISOString()};
       let test;
       if(mode==='one'||mode==='z'){
-        const variable=get('variable'),mu=Number(get('nullMean'));
-        if(!variable||!Number.isFinite(mu)){errors.push(names[mode]+': تحقق من المتغير والمتوسط المفترض.');return;}
+        const variable=get('variable'),rawMean=get('nullMean'),mu=Number(rawMean);
+        if(!variable||rawMean.trim()===''||!Number.isFinite(mu)){errors.push(names[mode]+': تحقق من المتغير والمتوسط المفترض.');return;}
         record.variable=variable;
         test=mode==='z'?oneSampleZTest(nums(rows,variable),mu,Number(get('sigma')),alpha):oneSampleTTest(nums(rows,variable),mu,alpha);
       }else if(mode==='welch'){
