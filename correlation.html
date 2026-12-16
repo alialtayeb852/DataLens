@@ -40,10 +40,15 @@
 </header>
 <div class="content">
   <div class="card">
-    <h2>مصفوفة الارتباط</h2>
-    <div class="static-placeholder">
-      <p class="muted">ستظهر معاملات ارتباط بيرسون بين المتغيرات الرقمية بعد تحميل البيانات.</p>
-    </div>
+    <h2>تحليل الارتباط</h2>
+    <label for="correlationMethod">طريقة حساب الارتباط
+      <select id="correlationMethod">
+        <option value="pearson">Pearson — بيرسون</option>
+        <option value="spearman">Spearman — سبيرمان</option>
+      </select>
+    </label>
+    <p class="muted">اختر طريقة الارتباط لعرض مصفوفة العلاقات بين الأعمدة الرقمية.</p>
+    <div id="correlationResult" class="analysis-result" aria-live="polite"></div>
   </div>
 </div>
 </main>
