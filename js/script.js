@@ -1044,6 +1044,7 @@ function welchTTest(first,second,alpha){
 function regularizedGammaQ(a,x){
   if(!(a>0)||x<0)return null;
   if(x===0)return 1;
+  if(x===Infinity)return 0;
   if(x<a+1){
     let term=1/a,sum=term,ap=a;
     for(let n=1;n<=300;n++){
@@ -1071,17 +1072,20 @@ function regularizedGammaQ(a,x){
 }
 
 function chiSquareIndependence(rows,columnA,columnB,alpha){
-  const categoriesA=[...new Set(rows.map(row=>String(row[columnA]??'').trim()).filter(value=>value!==''))];
-  const categoriesB=[...new Set(rows.map(row=>String(row[columnB]??'').trim()).filter(value=>value!==''))];
+  const validPairs=rows.map(row=>[
+    String(row[columnA]??'').trim(),
+    String(row[columnB]??'').trim()
+  ]).filter(pair=>pair[0]!==''&&pair[1]!=='');
+  if(!validPairs.length)return {error:'لا توجد سجلات مشتركة صالحة للمتغيرين المحددين.'};
+  const categoriesA=[...new Set(validPairs.map(pair=>pair[0]))];
+  const categoriesB=[...new Set(validPairs.map(pair=>pair[1]))];
   if(categoriesA.length<2||categoriesB.length<2)return {error:'اختبار كاي تربيع يحتاج فئتين على الأقل في كل متغير.'};
   const matrix=categoriesA.map(()=>categoriesB.map(()=>0));
-  let total=0;
-  rows.forEach(row=>{
-    const a=String(row[columnA]??'').trim(),b=String(row[columnB]??'').trim();
-    const i=categoriesA.indexOf(a),j=categoriesB.indexOf(b);
-    if(i>=0&&j>=0){matrix[i][j]++;total++;}
+  const total=validPairs.length;
+  validPairs.forEach(pair=>{
+    const i=categoriesA.indexOf(pair[0]),j=categoriesB.indexOf(pair[1]);
+    matrix[i][j]++;
   });
-  if(!total)return {error:'لا توجد سجلات مشتركة صالحة للمتغيرين المحددين.'};
   const rowTotals=matrix.map(row=>row.reduce((sum,value)=>sum+value,0));
   const columnTotals=categoriesB.map((_,j)=>matrix.reduce((sum,row)=>sum+row[j],0));
   let statistic=0,smallExpected=0;
