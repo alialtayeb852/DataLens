@@ -7,7 +7,8 @@ const K={
   datasets:'dl_datasets_v3',
   active:'dl_active_v3',
   messages:'dl_messages_v3',
-  chart:'dl_chart_v3'
+  chart:'dl_chart_v3',
+  hypothesis:'dl_hypothesis_v1'
 };
 
 const appPages=[
@@ -1040,7 +1041,7 @@ function welchTTest(first,second,alpha){
   };
 }
 
-function setupHypothesisTests(rows,numericKeys){
+function setupHypothesisTests(rows,numericKeys,ds){
   const testType=$('#hypothesisTest');
   const valueColumn=$('#hypothesisValue');
   const nullMean=$('#hypothesisMean');
@@ -1106,6 +1107,16 @@ function setupHypothesisTests(rows,numericKeys){
       result.innerHTML='<p class="muted">'+esc(test.error)+'</p>';
       return;
     }
+    write(K.hypothesis,{
+      datasetId:ds?.id||null,
+      method:test.kind,
+      variable:valueColumn.value,
+      groupColumn:groupColumn.value,
+      groupA:groupA.value,
+      groupB:groupB.value,
+      result:test,
+      createdAt:new Date().toISOString()
+    });
     const fmt=value=>Number.isFinite(value)?value.toFixed(5):(value===Infinity?'∞':value===-Infinity?'−∞':'—');
     const decision=test.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀';
     const details=test.kind==='one'?
@@ -1603,7 +1614,7 @@ function render(){
         </p>`;
     }
 
-    setupHypothesisTests(rows,keys);
+    setupHypothesisTests(rows,keys,ds);
   }
 
 
@@ -3434,16 +3445,18 @@ function buildReportPaper(
 
             ${correlationKeys.map(b=>{
 
-              const value=
-                corrRows(
+              const correlation=
+                pairCorrelation(
                   rows,
                   a,
-                  b
+                  b,
+                  'pearson'
                 );
+              const value=correlation.value===null?'—':correlation.value.toFixed(3);
 
               return `
-                <td>
-                  ${value.toFixed(3)}
+                <td title="عدد الأزواج الصالحة: ${correlation.n}">
+                  ${value}
                 </td>
               `;
 
@@ -3521,6 +3534,39 @@ function buildReportPaper(
 
       </div>
     `;
+  }
+
+
+  /* ============================================================
+     اختبار الفرضيات المحفوظ
+     ============================================================ */
+
+  const savedHypothesis=read(K.hypothesis,null);
+  let hypothesisSummary='';
+
+  if(savedHypothesis&&savedHypothesis.datasetId===ds.id){
+    const test=savedHypothesis.result;
+    const fmtTest=value=>Number.isFinite(value)?value.toFixed(5):(value===Infinity?'∞':value===-Infinity?'−∞':'—');
+    const pValue=Number.isFinite(test.p)?test.p.toExponential(4):'—';
+    const details=test.kind==='one'?
+      '<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
+      '<p>المتوسط المفترض H₀: <b>'+fmtTest(test.nullMean)+'</b></p>'+
+      '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmtTest(test.mean)+'</b></p>':
+      '<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
+      '<p>مجموعتا المقارنة: <b>'+esc(savedHypothesis.groupA)+'</b> و <b>'+esc(savedHypothesis.groupB)+'</b> حسب '+esc(savedHypothesis.groupColumn)+'.</p>'+
+      '<p>حجم العينة الأولى: <b>'+test.n1+'</b> — المتوسط: <b>'+fmtTest(test.mean1)+'</b></p>'+
+      '<p>حجم العينة الثانية: <b>'+test.n2+'</b> — المتوسط: <b>'+fmtTest(test.mean2)+'</b></p>';
+    hypothesisSummary=
+      '<div class="report-section"><h3>اختبار الفرضيات</h3>'+
+      '<p>الاختبار: <b>'+(test.kind==='one'?'One-Sample T-Test':'Welch Two-Sample T-Test')+'</b></p>'+
+      details+
+      '<p>قيمة T: <b>'+fmtTest(test.t)+'</b> — درجات الحرية: <b>'+fmtTest(test.df)+'</b></p>'+
+      '<p>p-value: <b>'+pValue+'</b> — مستوى الدلالة α: <b>'+test.alpha+'</b></p>'+
+      '<p><b>'+(test.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀')+'</b></p>'+
+      '<p class="muted">آخر اختبار محفوظ لهذه المجموعة؛ الاختبار ثنائي الطرف.</p></div>';
+  }else{
+    hypothesisSummary=
+      '<div class="report-section"><h3>اختبار الفرضيات</h3><p>لم يتم حفظ نتيجة اختبار لهذه المجموعة. نفّذ اختباراً من صفحة الإحصاءات لإضافته إلى التقرير.</p></div>';
   }
 
 
@@ -3735,6 +3781,9 @@ function buildReportPaper(
         </div>
 
       </div>
+
+
+      ${hypothesisSummary}
 
 
       <!-- الإحصاءات -->
