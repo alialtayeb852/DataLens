@@ -3682,22 +3682,54 @@ function buildReportPaper(
     const test=savedHypothesis.result;
     const fmtTest=value=>Number.isFinite(value)?value.toFixed(5):(value===Infinity?'∞':value===-Infinity?'−∞':'—');
     const pValue=Number.isFinite(test.p)?test.p.toExponential(4):'—';
-    const details=test.kind==='one'?
-      '<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
-      '<p>المتوسط المفترض H₀: <b>'+fmtTest(test.nullMean)+'</b></p>'+
-      '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmtTest(test.mean)+'</b></p>':
-      '<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
-      '<p>مجموعتا المقارنة: <b>'+esc(savedHypothesis.groupA)+'</b> و <b>'+esc(savedHypothesis.groupB)+'</b> حسب '+esc(savedHypothesis.groupColumn)+'.</p>'+
-      '<p>حجم العينة الأولى: <b>'+test.n1+'</b> — المتوسط: <b>'+fmtTest(test.mean1)+'</b></p>'+
-      '<p>حجم العينة الثانية: <b>'+test.n2+'</b> — المتوسط: <b>'+fmtTest(test.mean2)+'</b></p>';
+    let title='',details='',statisticLabel='',statisticValue='',dfLabel='',warning='';
+    if(test.kind==='one'){
+      title='One-Sample T-Test';
+      statisticLabel='T';
+      statisticValue=test.t;
+      dfLabel='df = '+fmtTest(test.df);
+      details='<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
+        '<p>المتوسط المفترض H₀: <b>'+fmtTest(test.nullMean)+'</b></p>'+
+        '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmtTest(test.mean)+'</b></p>';
+    }else if(test.kind==='welch'){
+      title='Welch Two-Sample T-Test';
+      statisticLabel='T';
+      statisticValue=test.t;
+      dfLabel='df = '+fmtTest(test.df);
+      details='<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
+        '<p>مجموعتا المقارنة: <b>'+esc(savedHypothesis.groupA)+'</b> و <b>'+esc(savedHypothesis.groupB)+'</b> حسب '+esc(savedHypothesis.groupColumn)+'.</p>'+
+        '<p>حجم العينة الأولى: <b>'+test.n1+'</b> — المتوسط: <b>'+fmtTest(test.mean1)+'</b></p>'+
+        '<p>حجم العينة الثانية: <b>'+test.n2+'</b> — المتوسط: <b>'+fmtTest(test.mean2)+'</b></p>';
+    }else if(test.kind==='anova'){
+      title='One-Way ANOVA';
+      statisticLabel='F';
+      statisticValue=test.F;
+      dfLabel='df بين المجموعات = '+test.dfBetween+'، وداخل المجموعات = '+test.dfWithin;
+      details='<p>المتغير الرقمي: <b>'+esc(savedHypothesis.variable)+'</b> — متغير التجميع: <b>'+esc(savedHypothesis.groupColumn)+'</b></p>'+
+        '<p>إجمالي المشاهدات: <b>'+test.totalN+'</b></p>'+
+        '<div class="report-table-scroll"><table class="report-stat-table"><thead><tr><th>المجموعة</th><th>n</th><th>المتوسط</th></tr></thead><tbody>'+
+        test.groups.map(group=>'<tr><td>'+esc(group.label)+'</td><td>'+group.n+'</td><td>'+fmtTest(group.mean)+'</td></tr>').join('')+
+        '</tbody></table></div>';
+    }else{
+      title='Chi-Square Test of Independence';
+      statisticLabel='χ²';
+      statisticValue=test.statistic;
+      dfLabel='df = '+test.df;
+      details='<p>المتغيران الفئويان: <b>'+esc(test.columnA)+'</b> و <b>'+esc(test.columnB)+'</b> — عدد السجلات: <b>'+test.total+'</b></p>'+
+        '<div class="report-table-scroll"><table class="report-stat-table"><thead><tr><th>'+esc(test.columnA)+' / '+esc(test.columnB)+'</th>'+test.categoriesB.map(value=>'<th>'+esc(value)+'</th>').join('')+'</tr></thead><tbody>'+
+        test.matrix.map((row,i)=>'<tr><th>'+esc(test.categoriesA[i])+'</th>'+row.map(value=>'<td>'+value+'</td>').join('')+'</tr>').join('')+
+        '</tbody></table></div>';
+      if(test.smallExpected)warning='<p class="report-correlation-note">تنبيه: توجد '+test.smallExpected+' خلايا بتكرار متوقع أقل من 5؛ يجب الحذر عند تفسير تقريب كاي تربيع.</p>';
+    }
     hypothesisSummary=
       '<div class="report-section"><h3>اختبار الفرضيات</h3>'+
-      '<p>الاختبار: <b>'+(test.kind==='one'?'One-Sample T-Test':'Welch Two-Sample T-Test')+'</b></p>'+
+      '<p>الاختبار: <b>'+title+'</b></p>'+
       details+
-      '<p>قيمة T: <b>'+fmtTest(test.t)+'</b> — درجات الحرية: <b>'+fmtTest(test.df)+'</b></p>'+
+      '<p>'+statisticLabel+' = <b>'+fmtTest(statisticValue)+'</b> — '+dfLabel+'</p>'+
       '<p>p-value: <b>'+pValue+'</b> — مستوى الدلالة α: <b>'+test.alpha+'</b></p>'+
       '<p><b>'+(test.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀')+'</b></p>'+
-      '<p class="muted">آخر اختبار محفوظ لهذه المجموعة؛ الاختبار ثنائي الطرف.</p></div>';
+      warning+
+      '<p class="muted">آخر اختبار محفوظ لهذه المجموعة؛ تفسير النتيجة يعتمد على افتراضات الاختبار وجودة البيانات.</p></div>';
   }else{
     hypothesisSummary=
       '<div class="report-section"><h3>اختبار الفرضيات</h3><p>لم يتم حفظ نتيجة اختبار لهذه المجموعة. نفّذ اختباراً من صفحة الإحصاءات لإضافته إلى التقرير.</p></div>';
