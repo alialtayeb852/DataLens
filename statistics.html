@@ -38,11 +38,12 @@
 </div>
 <div class="card" id="hypothesisCard">
   <h2>اختبارات الفرضيات</h2>
-  <p class="muted">اختبارات T لعينة أو عينتين، وتحليل التباين الأحادي ANOVA، واختبار كاي تربيع للاستقلال.</p>
+  <p class="muted">اختبارات Z وT، وتحليل التباين الأحادي ANOVA، واختبار كاي تربيع للاستقلال.</p>
   <div class="grid">
     <label for="hypothesisTest">نوع الاختبار
       <select id="hypothesisTest">
         <option value="one">One-Sample T-Test — عينة واحدة</option>
+        <option value="z">One-Sample Z-Test — عينة واحدة</option>
         <option value="welch">Welch Two-Sample T-Test — عينتان مستقلتان</option>
         <option value="anova">One-Way ANOVA — تحليل التباين الأحادي</option>
         <option value="chi">Chi-Square Test — كاي تربيع للاستقلال</option>
@@ -53,6 +54,9 @@
     </label>
     <label class="hypothesis-one-sample" for="hypothesisMean">المتوسط المفترض في H₀
       <input id="hypothesisMean" type="number" step="any" value="0">
+    </label>
+    <label class="hypothesis-z" for="hypothesisSigma">الانحراف المعياري للمجتمع σ (معروف)
+      <input id="hypothesisSigma" type="number" min="0.000001" step="any" placeholder="أدخل قيمة σ">
     </label>
     <label class="hypothesis-group-column" for="hypothesisGroup">متغير تقسيم المجموعات
       <select id="hypothesisGroup"><option value="">اختر متغير المجموعة</option></select>
@@ -79,7 +83,7 @@
   </div>
   <button class="primary" id="runHypothesis" type="button">تنفيذ الاختبار</button>
   <div id="hypothesisResult" class="analysis-result" aria-live="polite"></div>
-  <p class="muted dataset-note">تتطلب اختبارات T وANOVA استقلال المشاهدات وافتراضات التوزيع المناسبة؛ وANOVA التقليدي يفترض تقارب التباينات. اختبار Welch لا يشترط تساوي التباينين، وكاي تربيع يحتاج تكرارات متوقعة مناسبة.</p>
+  <p class="muted dataset-note">يتطلب Z معرفة الانحراف المعياري للمجتمع؛ وتتطلب اختبارات T وANOVA استقلال المشاهدات وافتراضات التوزيع المناسبة، وANOVA التقليدي يفترض تقارب التباينات. اختبار Welch لا يشترط تساوي التباينين، وكاي تربيع يحتاج تكرارات متوقعة مناسبة.</p>
 </div>
 </div>
 </main>
