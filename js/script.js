@@ -1713,100 +1713,111 @@ function render(){
 
 function renderLibrary(){
 
-  let tb=$('tbody');
+  const tb=$('tbody');
+  const all=datasets();
+  const aid=active()?.id;
+  const compareButton=$('#compareDatasetsBtn');
+  const compareResult=$('#datasetCompareResult');
 
-  let all=datasets();
+  if(compareButton&&!compareButton.dataset.bound){
+    compareButton.onclick=()=>{
+      const selected=$$('.dataset-compare:checked').map(input=>Number(input.dataset.id));
+      if(selected.length!==2){
+        compareResult.innerHTML='<p class="muted">حدد مجموعتي بيانات فقط لإجراء المقارنة.</p>';
+        return;
+      }
+      const current=datasets();
+      const first=current.find(item=>item.id===selected[0]);
+      const second=current.find(item=>item.id===selected[1]);
+      if(!first||!second){
+        compareResult.innerHTML='<p class="muted">تعذر العثور على إحدى مجموعتي البيانات المحددتين.</p>';
+        return;
+      }
 
-  let aid=active()?.id;
+      const qa=quality(first.rows),qb=quality(second.rows);
+      const columnsA=cols(first.rows),columnsB=cols(second.rows);
+      const shared=columnsA.filter(key=>columnsB.includes(key));
+      const onlyA=columnsA.filter(key=>!columnsB.includes(key));
+      const onlyB=columnsB.filter(key=>!columnsA.includes(key));
+      const numericShared=shared.filter(key=>nums(first.rows,key).length>0&&nums(second.rows,key).length>0);
+      const fmt=value=>Number.isFinite(value)?value.toFixed(3):'—';
+      const metricRows=[
+        ['عدد السجلات',first.rows.length,second.rows.length],
+        ['عدد الأعمدة',columnsA.length,columnsB.length],
+        ['درجة الجودة',qa.score+'%',qb.score+'%'],
+        ['الخلايا المفقودة',qa.missing,qb.missing],
+        ['الصفوف المكررة',qa.duplicates,qb.duplicates],
+        ['القيم الرقمية غير الصالحة',qa.invalidNumeric,qb.invalidNumeric],
+        ['القيم الشاذة المحتملة',qa.outliers,qb.outliers]
+      ].map(row=>'<tr><th>'+row[0]+'</th><td>'+row[1]+'</td><td>'+row[2]+'</td></tr>').join('');
+      const numericRows=numericShared.map(key=>{
+        const valuesA=nums(first.rows,key),valuesB=nums(second.rows,key);
+        const meanA=mean(valuesA),meanB=mean(valuesB);
+        return '<tr><td>'+esc(key)+'</td><td>'+fmt(meanA)+'</td><td>'+fmt(meanB)+'</td><td>'+fmt(meanB-meanA)+'</td></tr>';
+      }).join('');
 
-  if(!all.length)return;
+      compareResult.innerHTML=
+        '<h3>مقارنة: '+esc(first.name)+' مقابل '+esc(second.name)+'</h3>'+
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>المؤشر</th><th>'+esc(first.name)+'</th><th>'+esc(second.name)+'</th></tr></thead><tbody>'+metricRows+'</tbody></table></div>'+
+        '<h3>الأعمدة المشتركة ('+shared.length+')</h3>'+
+        '<p>'+ (shared.length?shared.map(esc).join('، '):'لا توجد أعمدة مشتركة.') +'</p>'+
+        '<p>أعمدة موجودة فقط في المجموعة الأولى: '+(onlyA.length?onlyA.map(esc).join('، '):'لا يوجد')+'</p>'+
+        '<p>أعمدة موجودة فقط في المجموعة الثانية: '+(onlyB.length?onlyB.map(esc).join('، '):'لا يوجد')+'</p>'+
+        '<h3>مقارنة متوسطات الأعمدة الرقمية المشتركة</h3>'+
+        (numericRows?
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>المتغير</th><th>متوسط الأولى</th><th>متوسط الثانية</th><th>الفرق (الثانية − الأولى)</th></tr></thead><tbody>'+numericRows+'</tbody></table></div>':
+          '<p class="muted">لا توجد أعمدة رقمية مشتركة قابلة للمقارنة.</p>')+
+        '<p class="muted">المقارنة وصفية؛ اختلاف المتوسطات لا يعني وحده وجود فرق ذي دلالة إحصائية.</p>';
+    };
+    compareButton.dataset.bound='1';
+  }
 
-  tb.innerHTML=
-    all
-      .map(d=>
-        `<tr>
+  if(!all.length){
+    if(tb)tb.innerHTML='<tr><td colspan="5">لا توجد ملفات بعد</td></tr>';
+    return;
+  }
 
-          <td>
-            ${esc(d.name)}
-            ${d.id===aid?
-              ' <span class="badge good">نشط</span>':
-              ''
-            }
-          </td>
+  tb.innerHTML=all.map(d=>
+    '<tr>'+
+      '<td><input type="checkbox" class="dataset-compare" data-id="'+d.id+'" aria-label="اختيار '+esc(d.name)+' للمقارنة"></td>'+
+      '<td>'+esc(d.name)+(d.id===aid?' <span class="badge good">نشط</span>':'')+'</td>'+
+      '<td>'+esc(d.type)+'</td>'+
+      '<td>'+new Date(d.createdAt).toLocaleString('ar')+'</td>'+
+      '<td class="actions">'+
+        '<button class="ghost use-ds" data-id="'+d.id+'">استخدام</button>'+
+        '<button class="danger del-ds" data-id="'+d.id+'">حذف</button>'+
+      '</td>'+
+    '</tr>'
+  ).join('');
 
-          <td>
-            ${esc(d.type)}
-          </td>
+  $$('.dataset-compare').forEach(input=>{
+    input.onchange=()=>{
+      if($$('.dataset-compare:checked').length>2){
+        input.checked=false;
+        toast('يمكن مقارنة مجموعتي بيانات فقط في كل مرة.',false);
+      }
+    };
+  });
 
-          <td>
-            ${new Date(d.createdAt)
-              .toLocaleString('ar')}
-          </td>
-
-          <td class="actions">
-
-            <button
-              class="ghost use-ds"
-              data-id="${d.id}">
-              استخدام
-            </button>
-
-            <button
-              class="danger del-ds"
-              data-id="${d.id}">
-              حذف
-            </button>
-
-          </td>
-
-        </tr>`
-      )
-      .join('');
-
-
-  $$('.use-ds').forEach(b=>
-    b.onclick=()=>{
-
-      write(
-        K.active,
-        Number(b.dataset.id)
-      );
-
-      location.reload()
+  $$('.use-ds').forEach(button=>
+    button.onclick=()=>{
+      write(K.active,Number(button.dataset.id));
+      location.reload();
     }
   );
 
-
-  $$('.del-ds').forEach(b=>
-    b.onclick=()=>{
-
-      if(!confirm('حذف الملف؟'))
-        return;
-
-      let id=
-        Number(b.dataset.id);
-
-      let a=
-        datasets()
-        .filter(
-          x=>x.id!==id
-        );
-
-      write(K.datasets,a);
-
-      if(
-        read(K.active,null)===id
-      ){
-
-        write(
-          K.active,
-          a[0]?.id||null
-        )
-      }
-
-      location.reload()
+  $$('.del-ds').forEach(button=>
+    button.onclick=()=>{
+      if(!confirm('حذف الملف؟'))return;
+      const id=Number(button.dataset.id);
+      const remaining=datasets().filter(item=>item.id!==id);
+      write(K.datasets,remaining);
+      if(read(K.active,null)===id)write(K.active,remaining[0]?.id||null);
+      const savedTest=read(K.hypothesis,null);
+      if(savedTest?.datasetId===id)localStorage.removeItem(K.hypothesis);
+      location.reload();
     }
-  )
+  );
 }
 
 
