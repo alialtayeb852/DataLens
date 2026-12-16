@@ -1717,13 +1717,12 @@ function renderViz(rows,ds){
       String(type.value||'')
       .toLowerCase();
 
-    const isScatter=
-      chartType.includes('scatter');
-
-    const xKeys=
-      isScatter?
-      numeric:
-      keys;
+    const isScatter=chartType==='scatter';
+    const numericOnly=['scatter','histogram','boxplot'].includes(chartType);
+    const noY=['pie','histogram','boxplot'].includes(chartType);
+    const xKeys=numericOnly?numeric:keys;
+    sy.disabled=noY;
+    sy.closest('label')?.classList.toggle('field-disabled',noY);
 
     sx.innerHTML=
       '<option value="">اختر</option>'+
@@ -1745,8 +1744,10 @@ function renderViz(rows,ds){
       sx.value=oldX;
     }
 
-    if(numeric.includes(oldY)){
+    if(numeric.includes(oldY)&&!noY){
       sy.value=oldY;
+    }else if(noY){
+      sy.value='';
     }
   }
 
@@ -1931,8 +1932,11 @@ function draw(
     String(type||'')
     .toLowerCase();
 
-  const isScatter=
-    chartType.includes('scatter');
+  const isScatter=chartType==='scatter';
+  const finishAndSave=(savedType=type,savedY=yk)=>{
+    const saved=saveChartForReport(cv,savedType,xk,savedY,datasetId);
+    if(saved)toast('تم إنشاء الرسم وحفظه للتقرير');
+  };
 
 
   /* ============================================================
@@ -2206,23 +2210,74 @@ function draw(
     );
 
 
-    const saved=
-      saveChartForReport(
-        cv,
-        type,
-        xk,
-        '',
-        datasetId
-      );
+    finishAndSave(type,'');
+    return;
+  }
 
-    if(saved){
 
-      toast(
-        'تم إنشاء الرسم الدائري وحفظه للتقرير'
-      );
+  /* ============================================================
+     HISTOGRAM
+     ============================================================ */
 
-    }
+  if(chartType==='histogram'){
+    const values=nums(rows,xk).sort((a,b)=>a-b);
+    if(!values.length)return toast('لا توجد قيم رقمية صالحة لإنشاء المدرج التكراري',false);
+    const binCount=Math.max(1,Math.min(20,Math.ceil(Math.sqrt(values.length))));
+    const min=values[0],max=values[values.length-1];
+    const width=max===min?1:(max-min)/binCount;
+    const bins=Array.from({length:binCount},(_,i)=>({count:0}));
+    values.forEach(value=>{
+      const index=max===min?0:Math.min(binCount-1,Math.floor((value-min)/width));
+      bins[index].count++;
+    });
+    const left=65,right=25,top=30,bottom=305;
+    const plotWidth=W-left-right,plotHeight=bottom-top;
+    const maxCount=Math.max(...bins.map(bin=>bin.count),1);
+    ctx.strokeStyle='#9aa8b1';ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left,bottom);ctx.lineTo(W-right,bottom);ctx.stroke();
+    const barWidth=plotWidth/binCount;
+    bins.forEach((bin,i)=>{
+      const height=bin.count/maxCount*plotHeight;
+      const x=left+i*barWidth+2;
+      ctx.fillStyle='#53758a';ctx.fillRect(x,bottom-height,Math.max(1,barWidth-4),height);
+      if(bin.count){ctx.fillStyle='#233b4b';ctx.font='11px serif';ctx.textAlign='center';ctx.fillText(String(bin.count),x+barWidth/2,bottom-height-5);}
+    });
+    ctx.fillStyle='#233b4b';ctx.font='14px serif';ctx.textAlign='center';ctx.fillText(xk,W/2,345);
+    finishAndSave(type,'');
+    return;
+  }
 
+
+  /* ============================================================
+     BOX PLOT
+     ============================================================ */
+
+  if(chartType==='boxplot'){
+    const values=nums(rows,xk).sort((a,b)=>a-b);
+    if(values.length<2)return toast('يحتاج مخطط الصندوق إلى قيمتين رقميتين على الأقل',false);
+    const summary=stats(values);
+    const q1=summary.q1,median=summary.median,q3=summary.q3,iqr=q3-q1;
+    const lowerFence=q1-1.5*iqr,upperFence=q3+1.5*iqr;
+    const whiskerMin=values.find(value=>value>=lowerFence);
+    const whiskerMax=[...values].reverse().find(value=>value<=upperFence);
+    const min=values[0],max=values[values.length-1];
+    let scaleMin=Math.min(min,q1),scaleMax=Math.max(max,q3);
+    if(scaleMin===scaleMax){scaleMin-=1;scaleMax+=1;}
+    const left=85,right=35,center=175,plotWidth=W-left-right;
+    const x=value=>left+(value-scaleMin)/(scaleMax-scaleMin)*plotWidth;
+    ctx.strokeStyle='#9aa8b1';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(left,center);ctx.lineTo(W-right,center);ctx.stroke();
+    ctx.strokeStyle='#233b4b';ctx.fillStyle='#e8e5d8';
+    ctx.beginPath();ctx.rect(x(q1),center-38,Math.max(2,x(q3)-x(q1)),76);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x(median),center-38);ctx.lineTo(x(median),center+38);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x(whiskerMin),center);ctx.lineTo(x(q1),center);ctx.moveTo(x(q3),center);ctx.lineTo(x(whiskerMax),center);ctx.stroke();
+    [whiskerMin,whiskerMax].forEach(value=>{ctx.beginPath();ctx.moveTo(x(value),center-18);ctx.lineTo(x(value),center+18);ctx.stroke();});
+    ctx.fillStyle='#6B6240';
+    values.filter(value=>value<lowerFence||value>upperFence).forEach(value=>{ctx.beginPath();ctx.arc(x(value),center,4,0,Math.PI*2);ctx.fill();});
+    ctx.fillStyle='#233b4b';ctx.font='13px serif';ctx.textAlign='center';
+    ctx.fillText('Min: '+min+' | Q1: '+q1.toFixed(2)+' | Median: '+median.toFixed(2)+' | Q3: '+q3.toFixed(2)+' | Max: '+max,W/2,275);
+    ctx.fillText('القيم المتطرفة: '+values.filter(value=>value<lowerFence||value>upperFence).length,W/2,310);
+    ctx.fillText(xk,W/2,345);
+    finishAndSave(type,'');
     return;
   }
 
@@ -2245,8 +2300,8 @@ function draw(
     let data=
       rows
         .map(r=>[
-          Number(r[xk]),
-          Number(r[yk])
+          missing(r[xk])?NaN:Number(r[xk]),
+          missing(r[yk])?NaN:Number(r[yk])
         ])
         .filter(
           z=>
@@ -2500,35 +2555,27 @@ function draw(
   let data;
 
   if(!yk){
-
-    let f={};
-
-    rows.forEach(
-      r=>
-        f[r[xk]]=
-        (f[r[xk]]||0)+1
-    );
-
-    data=
-      Object.entries(f)
-        .slice(0,12);
-
+    const frequencies=new Map();
+    rows.forEach(row=>{
+      const label=String(row[xk]??'').trim();
+      if(label)frequencies.set(label,(frequencies.get(label)||0)+1);
+    });
+    const sorted=[...frequencies.entries()].sort((a,b)=>b[1]-a[1]);
+    const visible=sorted.slice(0,11);
+    if(sorted.length>11)visible.push(['أخرى',sorted.slice(11).reduce((sum,item)=>sum+item[1],0)]);
+    data=visible;
   }else{
-
-    data=
-      rows
-        .slice(0,30)
-        .map(
-          r=>[
-            r[xk],
-            Number(r[yk])
-          ]
-        )
-        .filter(
-          z=>
-            Number.isFinite(z[1])
-        );
-
+    const grouped=new Map();
+    rows.forEach(row=>{
+      const label=String(row[xk]??'').trim();
+      if(!label||missing(row[yk]))return;
+      const value=Number(row[yk]);
+      if(!Number.isFinite(value))return;
+      const group=grouped.get(label)||{sum:0,count:0};
+      group.sum+=value;group.count++;
+      grouped.set(label,group);
+    });
+    data=[...grouped.entries()].map(([label,group])=>[label,group.sum/group.count]).slice(0,30);
   }
 
   if(!data.length){
@@ -2639,27 +2686,12 @@ function draw(
   ctx.font='16px serif';
 
   ctx.fillText(
-    `${xk}${yk?' × '+yk:''}`,
+    `${xk}${yk?' × '+yk+' (متوسط القيمة لكل فئة)':''}`,
     left,
     345
   );
 
-  const saved=
-    saveChartForReport(
-      cv,
-      type,
-      xk,
-      yk,
-      datasetId
-    );
-
-  if(saved){
-
-    toast(
-      'تم إنشاء الرسم وحفظه للتقرير'
-    );
-
-  }
+  finishAndSave(type,yk);
 }
 
 
