@@ -1057,15 +1057,14 @@ function setupHypothesisTests(rows,numericKeys){
 
   const fillGroups=()=>{
     const selected=valueColumn.value;
-    const key=groupColumn.value;
-    const categories=[...new Set(rows.map(row=>String(row[key]??'').trim()).filter(value=>value!==''))];
+    const availableGroups=cols(rows).filter(column=>column!==selected);
+    groupColumn.innerHTML=availableGroups.map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
+    const key=groupColumn.value||availableGroups[0]||'';
+    const categories=key?[...new Set(rows.map(row=>String(row[key]??'').trim()).filter(value=>value!==''))]:[];
     const options=categories.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
     groupA.innerHTML=options;
     groupB.innerHTML=options;
     if(categories.length>1)groupB.selectedIndex=1;
-    if(selected===key&&numericKeys.length>1){
-      groupColumn.value=cols(rows).find(column=>column!==selected)||key;
-    }
   };
 
   const updateMode=()=>{
@@ -1075,7 +1074,14 @@ function setupHypothesisTests(rows,numericKeys){
     fillGroups();
   };
   testType.addEventListener('change',updateMode);
-  groupColumn.addEventListener('change',fillGroups);
+  valueColumn.addEventListener('change',fillGroups);
+  groupColumn.addEventListener('change',()=>{
+    const key=groupColumn.value;
+    const categories=[...new Set(rows.map(row=>String(row[key]??'').trim()).filter(value=>value!==''))];
+    const options=categories.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
+    groupA.innerHTML=options;groupB.innerHTML=options;
+    if(categories.length>1)groupB.selectedIndex=1;
+  });
   updateMode();
 
   runButton.onclick=()=>{
