@@ -36,6 +36,43 @@
   <p class="muted">تحليل مقاييس النزعة المركزية والتشتت والربيعات، مع توضيح القيم المفقودة وغير الرقمية.</p>
   <div id="statsResult" class="analysis-result" aria-live="polite"></div>
 </div>
+<div class="card" id="hypothesisCard">
+  <h2>اختبارات الفرضيات</h2>
+  <p class="muted">اختبارات T ثنائية الطرف: لعينة واحدة أو لعينتين مستقلتين باستخدام Welch.</p>
+  <div class="grid">
+    <label for="hypothesisTest">نوع الاختبار
+      <select id="hypothesisTest">
+        <option value="one">One-Sample T-Test — عينة واحدة</option>
+        <option value="welch">Welch Two-Sample T-Test — عينتان مستقلتان</option>
+      </select>
+    </label>
+    <label for="hypothesisValue">المتغير الرقمي
+      <select id="hypothesisValue"><option value="">اختر المتغير</option></select>
+    </label>
+    <label class="hypothesis-one-sample" for="hypothesisMean">المتوسط المفترض في H₀
+      <input id="hypothesisMean" type="number" step="any" value="0">
+    </label>
+    <label class="hypothesis-two-sample" for="hypothesisGroup">متغير تقسيم المجموعات
+      <select id="hypothesisGroup"><option value="">اختر متغير المجموعة</option></select>
+    </label>
+    <label class="hypothesis-two-sample" for="hypothesisGroupA">المجموعة الأولى
+      <select id="hypothesisGroupA"><option value="">اختر المجموعة الأولى</option></select>
+    </label>
+    <label class="hypothesis-two-sample" for="hypothesisGroupB">المجموعة الثانية
+      <select id="hypothesisGroupB"><option value="">اختر المجموعة الثانية</option></select>
+    </label>
+    <label for="hypothesisAlpha">مستوى الدلالة α
+      <select id="hypothesisAlpha">
+        <option value="0.05" selected>0.05</option>
+        <option value="0.01">0.01</option>
+        <option value="0.10">0.10</option>
+      </select>
+    </label>
+  </div>
+  <button class="primary" id="runHypothesis" type="button">تنفيذ الاختبار</button>
+  <div id="hypothesisResult" class="analysis-result" aria-live="polite"></div>
+  <p class="muted dataset-note">يجب أن تكون المشاهدات مستقلة، وأن يكون التوزيع قريباً من الطبيعي أو حجم العينة مناسباً. اختبار Welch لا يشترط تساوي تباين المجموعتين.</p>
+</div>
 </div>
 </main>
 </section>
