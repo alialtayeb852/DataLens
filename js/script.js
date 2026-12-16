@@ -870,26 +870,56 @@ const q=(a,p)=>{
 
 function stats(a){
 
-  let freq={};
+  let freq=new Map();
 
-  a.forEach(
-    x=>freq[x]=(freq[x]||0)+1
+  a.forEach(x=>{
+    freq.set(x,(freq.get(x)||0)+1)
+  });
+
+  let maxFrequency=Math.max(...freq.values());
+  let modes=[...freq.entries()]
+    .filter(([,count])=>count===maxFrequency)
+    .map(([value])=>value);
+
+  let avg=mean(a);
+  let sumSquares=a.reduce(
+    (sum,x)=>sum+(x-avg)**2,
+    0
   );
 
-  let mode=
-    Object.entries(freq)
-      .sort((x,y)=>y[1]-x[1])[0]?.[0]??'-';
+  let populationVariance=sumSquares/a.length;
+  let sampleVariance=a.length>1?
+    sumSquares/(a.length-1):
+    null;
+
+  let min=a.reduce((m,x)=>Math.min(m,x),Infinity);
+  let max=a.reduce((m,x)=>Math.max(m,x),-Infinity);
+  let q1=q(a,.25);
+  let q3=q(a,.75);
 
   return {
     n:a.length,
-    mean:mean(a),
+    mean:avg,
     median:med(a),
-    mode,
-    sd:sd(a),
-    min:Math.min(...a),
-    q1:q(a,.25),
-    q3:q(a,.75),
-    max:Math.max(...a)
+    mode:maxFrequency===1?
+      'لا يوجد منوال':
+      modes.join('، '),
+    modeFrequency:maxFrequency,
+    populationVariance,
+    sampleVariance,
+    populationSd:Math.sqrt(populationVariance),
+    sampleSd:sampleVariance===null?
+      null:
+      Math.sqrt(sampleVariance),
+    sd:sampleVariance===null?
+      null:
+      Math.sqrt(sampleVariance),
+    min,
+    q1,
+    q3,
+    max,
+    range:max-min,
+    iqr:q3-q1
   }
 }
 
@@ -1190,7 +1220,8 @@ function render(){
     rows.length
   ){
 
-    let sel=$('select');
+    let sel=$('#statsColumn');
+    let result=$('#statsResult');
 
     let keys=
       cols(rows)
@@ -1199,37 +1230,85 @@ function render(){
       );
 
     sel.innerHTML=
-      '<option value="">اختر عموداً</option>'+
+      '<option value="">اختر عموداً رقمياً</option>'+
       keys
         .map(
-          k=>`<option>${esc(k)}</option>`
+          k=>`<option value="${esc(k)}">${esc(k)}</option>`
         )
         .join('');
 
+    if(!keys.length){
+      result.innerHTML=
+        '<p class="muted">لا توجد أعمدة رقمية قابلة للتحليل في مجموعة البيانات الحالية.</p>';
+    }
+
     sel.onchange=()=>{
 
-      let a=nums(
-        rows,
-        sel.value
-      );
+      if(!sel.value){
+        result.innerHTML='';
+        return;
+      }
 
-      if(!a.length)return;
+      let a=nums(rows,sel.value);
+
+      if(!a.length){
+        result.innerHTML=
+          '<p class="muted">لا توجد قيم رقمية صالحة في هذا العمود.</p>';
+        return;
+      }
 
       let s=stats(a);
+      let missingCount=rows.filter(
+        r=>missing(r[sel.value])
+      ).length;
+      let invalidCount=rows.filter(
+        r=>!missing(r[sel.value])&&
+          !Number.isFinite(Number(r[sel.value]))
+      ).length;
 
-      let p=$('.card .muted');
+      let fmt=v=>Number.isFinite(v)?
+        v.toFixed(4):
+        '—';
 
-      p.innerHTML=
-        `<b>${esc(sel.value)}</b><br>
-        العدد: ${s.n} |
-        المتوسط: ${s.mean.toFixed(2)} |
-        الوسيط: ${s.median.toFixed(2)} |
-        المنوال: ${esc(s.mode)}<br>
-        الانحراف المعياري: ${s.sd.toFixed(2)} |
-        الأدنى: ${s.min} |
-        Q1: ${s.q1.toFixed(2)} |
-        Q3: ${s.q3.toFixed(2)} |
-        الأعلى: ${s.max}`
+      let cards=[
+        ['عدد القيم الرقمية',s.n],
+        ['المتوسط الحسابي',fmt(s.mean)],
+        ['الوسيط',fmt(s.median)],
+        ['المنوال',esc(s.mode)],
+        ['أقل قيمة',fmt(s.min)],
+        ['أعلى قيمة',fmt(s.max)],
+        ['المدى',fmt(s.range)],
+        ['الربيع الأول Q1',fmt(s.q1)],
+        ['الربيع الثالث Q3',fmt(s.q3)],
+        ['المدى الربيعي IQR',fmt(s.iqr)]
+      ];
+
+      result.innerHTML=
+        `<h3>نتائج العمود: ${esc(sel.value)}</h3>
+        <div class="grid">
+          ${cards.map(([label,value])=>`
+            <div class="card metric">
+              <div class="label">${label}</div>
+              <div class="value">${value}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="table-wrap" style="margin-top:16px">
+          <table class="data-table">
+            <thead>
+              <tr><th>المقياس</th><th>قيمة المجتمع</th><th>قيمة العينة</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>التباين</td><td>${fmt(s.populationVariance)}</td><td>${fmt(s.sampleVariance)}</td></tr>
+              <tr><td>الانحراف المعياري</td><td>${fmt(s.populationSd)}</td><td>${fmt(s.sampleSd)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted dataset-note">
+          إجمالي الصفوف: ${rows.length} |
+          القيم المفقودة: ${missingCount} |
+          القيم غير الرقمية: ${invalidCount}
+        </p>`;
     }
   }
 
