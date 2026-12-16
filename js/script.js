@@ -3716,6 +3716,15 @@ function buildReportPaper(
       details='<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
         '<p>المتوسط المفترض H₀: <b>'+fmtTest(test.nullMean)+'</b></p>'+
         '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmtTest(test.mean)+'</b></p>';
+    }else if(test.kind==='z'){
+      title='One-Sample Z-Test';
+      statisticLabel='Z';
+      statisticValue=test.z;
+      dfLabel='التوزيع الطبيعي المعياري';
+      details='<p>المتغير: <b>'+esc(savedHypothesis.variable)+'</b></p>'+
+        '<p>المتوسط المفترض H₀: <b>'+fmtTest(test.nullMean)+'</b></p>'+
+        '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmtTest(test.mean)+'</b></p>'+
+        '<p>الانحراف المعياري للمجتمع σ: <b>'+fmtTest(test.populationSd)+'</b></p>';
     }else if(test.kind==='welch'){
       title='Welch Two-Sample T-Test';
       statisticLabel='T';
