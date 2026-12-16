@@ -924,6 +924,198 @@ function stats(a){
 }
 
 
+function logGamma(z){
+  const coefficients=[
+    676.5203681218851,
+    -1259.1392167224028,
+    771.3234287776531,
+    -176.6150291621406,
+    12.507343278686905,
+    -0.13857109526572012,
+    9.984369578019572e-6,
+    1.5056327351493116e-7
+  ];
+  if(z<.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-logGamma(1-z);
+  z-=1;
+  let x=.99999999999980993;
+  coefficients.forEach((value,index)=>{x+=value/(z+index+1);});
+  const t=z+7.5;
+  return .5*Math.log(2*Math.PI)+(z+.5)*Math.log(t)-t+Math.log(x);
+}
+
+function betaContinuedFraction(a,b,x){
+  const maxIterations=200,epsilon=3e-14,minValue=1e-300;
+  const qab=a+b,qap=a+1,qam=a-1;
+  let c=1,d=1-qab*x/qap;
+  if(Math.abs(d)<minValue)d=minValue;
+  d=1/d;
+  let h=d;
+  for(let m=1;m<=maxIterations;m++){
+    const m2=2*m;
+    let aa=m*(b-m)*x/((qam+m2)*(a+m2));
+    d=1+aa*d;if(Math.abs(d)<minValue)d=minValue;
+    c=1+aa/c;if(Math.abs(c)<minValue)c=minValue;
+    d=1/d;h*=d*c;
+    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));
+    d=1+aa*d;if(Math.abs(d)<minValue)d=minValue;
+    c=1+aa/c;if(Math.abs(c)<minValue)c=minValue;
+    d=1/d;
+    const delta=d*c;h*=delta;
+    if(Math.abs(delta-1)<epsilon)break;
+  }
+  return h;
+}
+
+function regularizedBeta(x,a,b){
+  if(x<=0)return 0;
+  if(x>=1)return 1;
+  const factor=Math.exp(
+    logGamma(a+b)-logGamma(a)-logGamma(b)+
+    a*Math.log(x)+b*Math.log1p(-x)
+  );
+  if(x<(a+1)/(a+b+2)){
+    return factor*betaContinuedFraction(a,b,x)/a;
+  }
+  return 1-factor*betaContinuedFraction(b,a,1-x)/b;
+}
+
+function twoTailedTPValue(t,df){
+  if(!(df>0)||Number.isNaN(t))return null;
+  if(!Number.isFinite(t))return 0;
+  const x=df/(df+t*t);
+  return Math.max(0,Math.min(1,regularizedBeta(x,df/2,.5)));
+}
+
+function oneSampleTTest(values,nullMean,alpha){
+  if(values.length<2)return {error:'يلزم وجود قيمتين رقميتين على الأقل.'};
+  const summary=stats(values);
+  const difference=summary.mean-nullMean;
+  const standardError=summary.sampleSd/Math.sqrt(values.length);
+  let t, p;
+  if(standardError===0){
+    t=difference===0?0:(difference>0?Infinity:-Infinity);
+    p=difference===0?1:0;
+  }else{
+    t=difference/standardError;
+    p=twoTailedTPValue(t,values.length-1);
+  }
+  return {
+    kind:'one',
+    n:values.length,
+    mean:summary.mean,
+    sd:summary.sampleSd,
+    nullMean,
+    t,
+    df:values.length-1,
+    p,
+    alpha,
+    significant:p!==null&&p<alpha
+  };
+}
+
+function welchTTest(first,second,alpha){
+  if(first.length<2||second.length<2)return {error:'يلزم وجود قيمتين رقميتين على الأقل في كل مجموعة.'};
+  const a=stats(first),b=stats(second);
+  const v1=a.sampleVariance,v2=b.sampleVariance;
+  const term1=v1/first.length,term2=v2/second.length;
+  const standardError=Math.sqrt(term1+term2);
+  let t,df,p;
+  if(standardError===0){
+    const difference=a.mean-b.mean;
+    t=difference===0?0:(difference>0?Infinity:-Infinity);
+    df=first.length+second.length-2;
+    p=difference===0?1:0;
+  }else{
+    t=(a.mean-b.mean)/standardError;
+    const denominator=(term1*term1)/(first.length-1)+(term2*term2)/(second.length-1);
+    df=(term1+term2)*(term1+term2)/denominator;
+    p=twoTailedTPValue(t,df);
+  }
+  return {
+    kind:'welch',
+    n1:first.length,n2:second.length,
+    mean1:a.mean,mean2:b.mean,
+    t,df,p,alpha,
+    significant:p!==null&&p<alpha
+  };
+}
+
+function setupHypothesisTests(rows,numericKeys){
+  const testType=$('#hypothesisTest');
+  const valueColumn=$('#hypothesisValue');
+  const nullMean=$('#hypothesisMean');
+  const groupColumn=$('#hypothesisGroup');
+  const groupA=$('#hypothesisGroupA');
+  const groupB=$('#hypothesisGroupB');
+  const alphaSelect=$('#hypothesisAlpha');
+  const runButton=$('#runHypothesis');
+  const result=$('#hypothesisResult');
+  if(!testType||!valueColumn||!runButton||!result)return;
+
+  valueColumn.innerHTML=numericKeys.map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
+  groupColumn.innerHTML=cols(rows).map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
+
+  const fillGroups=()=>{
+    const selected=valueColumn.value;
+    const key=groupColumn.value;
+    const categories=[...new Set(rows.map(row=>String(row[key]??'').trim()).filter(value=>value!==''))];
+    const options=categories.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
+    groupA.innerHTML=options;
+    groupB.innerHTML=options;
+    if(categories.length>1)groupB.selectedIndex=1;
+    if(selected===key&&numericKeys.length>1){
+      groupColumn.value=cols(rows).find(column=>column!==selected)||key;
+    }
+  };
+
+  const updateMode=()=>{
+    const isWelch=testType.value==='welch';
+    $('.hypothesis-one-sample').forEach(node=>node.hidden=isWelch);
+    $('.hypothesis-two-sample').forEach(node=>node.hidden=!isWelch);
+    fillGroups();
+  };
+  testType.addEventListener('change',updateMode);
+  groupColumn.addEventListener('change',fillGroups);
+  updateMode();
+
+  runButton.onclick=()=>{
+    const alpha=Number(alphaSelect.value);
+    let test;
+    if(testType.value==='one'){
+      const mu=Number(nullMean.value);
+      if(!Number.isFinite(mu))return toast('أدخل قيمة صحيحة للمتوسط المفترض H₀.',false);
+      test=oneSampleTTest(nums(rows,valueColumn.value),mu,alpha);
+    }else{
+      const groupKey=groupColumn.value,a=groupA.value,b=groupB.value;
+      if(!groupKey||!a||!b||a===b)return toast('اختر مجموعتين مختلفتين للمقارنة.',false);
+      const first=rows.filter(row=>String(row[groupKey]??'').trim()===a).map(row=>row[valueColumn.value]);
+      const second=rows.filter(row=>String(row[groupKey]??'').trim()===b).map(row=>row[valueColumn.value]);
+      test=welchTTest(
+        first.filter(value=>!missing(value)&&Number.isFinite(Number(value))).map(Number),
+        second.filter(value=>!missing(value)&&Number.isFinite(Number(value))).map(Number),
+        alpha
+      );
+    }
+    if(test.error){
+      result.innerHTML='<p class="muted">'+esc(test.error)+'</p>';
+      return;
+    }
+    const fmt=value=>Number.isFinite(value)?value.toFixed(5):(value===Infinity?'∞':value===-Infinity?'−∞':'—');
+    const decision=test.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀';
+    const details=test.kind==='one'?
+      '<p>حجم العينة: <b>'+test.n+'</b></p><p>المتوسط: <b>'+fmt(test.mean)+'</b></p><p>المتوسط المفترض: <b>'+fmt(test.nullMean)+'</b></p><p>الانحراف المعياري للعينة: <b>'+fmt(test.sd)+'</b></p>':
+      '<p>حجم المجموعة الأولى: <b>'+test.n1+'</b> — متوسطها: <b>'+fmt(test.mean1)+'</b></p><p>حجم المجموعة الثانية: <b>'+test.n2+'</b> — متوسطها: <b>'+fmt(test.mean2)+'</b></p>';
+    result.innerHTML=
+      '<h3>نتائج اختبار T</h3>'+details+
+      '<p>قيمة T: <b>'+fmt(test.t)+'</b></p>'+
+      '<p>درجات الحرية (df): <b>'+fmt(test.df)+'</b></p>'+
+      '<p>القيمة الاحتمالية (p-value): <b>'+fmt(test.p)+'</b></p>'+
+      '<p>مستوى الدلالة (α): <b>'+test.alpha+'</b></p>'+
+      '<h3>'+decision+'</h3>'+
+      '<p class="muted">القرار مبني على مقارنة p-value بمستوى الدلالة. الاختبار ثنائي الطرف؛ واختبار العينتين يستخدم Welch ولا يفترض تساوي التباينين.</p>';
+  };
+}
+
 function corrRows(rows,a,b){
 
   let pairs=rows
@@ -1404,6 +1596,8 @@ function render(){
           القيم غير الرقمية: ${invalidCount}
         </p>`;
     }
+
+    setupHypothesisTests(rows,keys);
   }
 
 
