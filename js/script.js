@@ -1014,6 +1014,43 @@ function oneSampleTTest(values,nullMean,alpha){
   };
 }
 
+function normalTwoTailedP(z){
+  const x=Math.abs(z)/Math.SQRT2;
+  const t=1/(1+.5*x);
+  const tau=t*Math.exp(
+    -x*x-1.26551223+
+    t*(1.00002368+
+    t*(.37409196+
+    t*(.09678418+
+    t*(-.18628806+
+    t*(.27886807+
+    t*(-1.13520398+
+    t*(1.48851587+
+    t*(-.82215223+
+    t*.17087277))))))))
+  );
+  return Math.max(0,Math.min(1,tau));
+}
+
+function oneSampleZTest(values,nullMean,populationSd,alpha){
+  if(values.length<2)return {error:'يلزم وجود قيمتين رقميتين على الأقل.'};
+  if(!(populationSd>0)||!Number.isFinite(populationSd))return {error:'أدخل انحرافاً معيارياً مجتمعياً معروفاً أكبر من صفر لاختبار Z.'};
+  const sampleMean=mean(values);
+  const z=(sampleMean-nullMean)/(populationSd/Math.sqrt(values.length));
+  const p=normalTwoTailedP(z);
+  return {
+    kind:'z',
+    n:values.length,
+    mean:sampleMean,
+    nullMean,
+    populationSd,
+    z,
+    p,
+    alpha,
+    significant:p<alpha
+  };
+}
+
 function welchTTest(first,second,alpha){
   if(first.length<2||second.length<2)return {error:'يلزم وجود قيمتين رقميتين على الأقل في كل مجموعة.'};
   const a=stats(first),b=stats(second);
@@ -1124,6 +1161,7 @@ function setupHypothesisTests(rows,numericKeys,ds){
   const testType=$('#hypothesisTest');
   const valueColumn=$('#hypothesisValue');
   const nullMean=$('#hypothesisMean');
+  const populationSd=$('#hypothesisSigma');
   const groupColumn=$('#hypothesisGroup');
   const groupA=$('#hypothesisGroupA');
   const groupB=$('#hypothesisGroupB');
@@ -1162,7 +1200,8 @@ function setupHypothesisTests(rows,numericKeys,ds){
   };
   const updateMode=()=>{
     const mode=testType.value;
-    $$('.hypothesis-one-sample').forEach(node=>node.hidden=mode!=='one');
+    $('.hypothesis-one-sample').forEach(node=>node.hidden=!(mode==='one'||mode==='z'));
+    $('.hypothesis-z').forEach(node=>node.hidden=mode!=='z');
     $$('.hypothesis-two-sample').forEach(node=>node.hidden=mode!=='welch');
     $$('.hypothesis-group-column').forEach(node=>node.hidden=!(mode==='welch'||mode==='anova'));
     $$('.hypothesis-anova').forEach(node=>node.hidden=mode!=='anova');
@@ -1186,10 +1225,15 @@ function setupHypothesisTests(rows,numericKeys,ds){
     const alpha=Number(alphaSelect.value);
     const mode=testType.value;
     let test,record={datasetId:ds?.id||null,method:mode,variable:valueColumn.value,groupColumn:groupColumn.value,groupA:groupA.value,groupB:groupB.value,categoryA:categoryA.value,categoryB:categoryB.value,createdAt:new Date().toISOString()};
-    if(mode==='one'){
+    if(mode==='one'||mode==='z'){
       const mu=Number(nullMean.value);
       if(!Number.isFinite(mu))return toast('أدخل قيمة صحيحة للمتوسط المفترض H₀.',false);
-      test=oneSampleTTest(nums(rows,valueColumn.value),mu,alpha);
+      if(mode==='z'){
+        const sigma=Number(populationSd.value);
+        test=oneSampleZTest(nums(rows,valueColumn.value),mu,sigma,alpha);
+      }else{
+        test=oneSampleTTest(nums(rows,valueColumn.value),mu,alpha);
+      }
     }else if(mode==='welch'){
       const groupKey=groupColumn.value,a=groupA.value,b=groupB.value;
       if(!groupKey||!a||!b||a===b)return toast('اختر مجموعتين مختلفتين للمقارنة.',false);
@@ -1224,13 +1268,13 @@ function setupHypothesisTests(rows,numericKeys,ds){
     const fmt=value=>Number.isFinite(value)?value.toFixed(5):(value===Infinity?'∞':value===-Infinity?'−∞':'—');
     const decision=test.significant?'نرفض الفرضية الصفرية H₀':'لا نرفض الفرضية الصفرية H₀';
     let title='',details='',statistic='',dfText='',warning='';
-    if(test.kind==='one'||test.kind==='welch'){
-      title=test.kind==='one'?'One-Sample T-Test':'Welch Two-Sample T-Test';
-      details=test.kind==='one'?
-        '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmt(test.mean)+'</b></p><p>المتوسط المفترض: <b>'+fmt(test.nullMean)+'</b></p>':
+    if(test.kind==='one'||test.kind==='z'||test.kind==='welch'){
+      title=test.kind==='one'?'One-Sample T-Test':test.kind==='z'?'One-Sample Z-Test':'Welch Two-Sample T-Test';
+      details=(test.kind==='one'||test.kind==='z')?
+        '<p>حجم العينة: <b>'+test.n+'</b> — المتوسط: <b>'+fmt(test.mean)+'</b></p><p>المتوسط المفترض: <b>'+fmt(test.nullMean)+'</b></p>'+(test.kind==='z'?'<p>الانحراف المعياري للمجتمع (σ): <b>'+fmt(test.populationSd)+'</b></p>':''): 
         '<p>المجموعة الأولى: <b>'+esc(record.groupA)+'</b> (n='+test.n1+', mean='+fmt(test.mean1)+')</p><p>المجموعة الثانية: <b>'+esc(record.groupB)+'</b> (n='+test.n2+', mean='+fmt(test.mean2)+')</p>';
-      statistic='T = '+fmt(test.t);
-      dfText='df = '+fmt(test.df);
+      statistic=(test.kind==='z'?'Z = '+fmt(test.z):'T = '+fmt(test.t));
+      dfText=test.kind==='z'?'التوزيع الطبيعي المعياري':'df = '+fmt(test.df);
     }else if(test.kind==='anova'){
       title='One-Way ANOVA';
       details='<p>عدد المجموعات: <b>'+test.groups.length+'</b> — إجمالي المشاهدات: <b>'+test.totalN+'</b></p>'+
