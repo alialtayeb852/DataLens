@@ -1163,9 +1163,9 @@ function setupHypothesisTests(rows,numericKeys,ds){
   const updateMode=()=>{
     const mode=testType.value;
     $$('.hypothesis-one-sample').forEach(node=>node.hidden=mode!=='one');
-    $('.hypothesis-two-sample').forEach(node=>node.hidden=mode!=='welch');
-    $('.hypothesis-group-column').forEach(node=>node.hidden=!(mode==='welch'||mode==='anova'));
-    $('.hypothesis-anova').forEach(node=>node.hidden=mode!=='anova');
+    $$('.hypothesis-two-sample').forEach(node=>node.hidden=mode!=='welch');
+    $$('.hypothesis-group-column').forEach(node=>node.hidden=!(mode==='welch'||mode==='anova'));
+    $$('.hypothesis-anova').forEach(node=>node.hidden=mode!=='anova');
     $$('.hypothesis-chi').forEach(node=>node.hidden=mode!=='chi');
     valueColumn.closest('label').hidden=mode==='chi';
     fillGroups();
