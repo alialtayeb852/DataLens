@@ -1179,6 +1179,14 @@ function setupHypothesisTests(rows,numericKeys,ds){
     f+=field('مستوى الدلالة α','alpha','<option value="0.05" selected>0.05</option><option value="0.01">0.01</option><option value="0.10">0.10</option>');
     return '<section class="card hypothesis-test-card" data-test-card="'+k[0]+'"><label class="hypothesis-check"><input type="checkbox" class="hypothesis-enable" value="'+k[0]+'"><span><b>'+k[1]+'</b><small class="muted">'+k[2]+'</small></span></label><div class="hypothesis-settings" hidden>'+f+'</div></section>';
   }).join('');
+  const syncGroupColumns=card=>{
+    const variable=card.querySelector('[data-field="variable"]')?.value;
+    const group=card.querySelector('[data-field="groupColumn"]');
+    if(!group)return;
+    const available=all.filter(key=>key!==variable),previous=group.value;
+    group.innerHTML=opts(available);
+    if(available.includes(previous))group.value=previous;
+  };
   const fillGroups=card=>{
     const key=card.querySelector('[data-field="groupColumn"]')?.value;
     const labels=key?[...new Set(rows.map(r=>String(r[key]??'').trim()).filter(Boolean))]:[];
@@ -1191,9 +1199,10 @@ function setupHypothesisTests(rows,numericKeys,ds){
   box.addEventListener('change',e=>{
     const card=e.target.closest('[data-test-card]');if(!card)return;
     if(e.target.classList.contains('hypothesis-enable'))card.querySelector('.hypothesis-settings').hidden=!e.target.checked;
+    if(e.target.matches('[data-field="variable"]')){syncGroupColumns(card);fillGroups(card);}
     if(e.target.matches('[data-field="groupColumn"]'))fillGroups(card);
   });
-  box.querySelectorAll('[data-field="groupColumn"]').forEach(el=>fillGroups(el.closest('[data-test-card]')));
+  box.querySelectorAll('[data-field="groupColumn"]').forEach(el=>{const card=el.closest('[data-test-card]');syncGroupColumns(card);fillGroups(card);});
   const fmt=v=>Number.isFinite(v)?v.toFixed(5):(v===Infinity?'∞':v===-Infinity?'−∞':'—');
   const names={one:'One-Sample T-Test',z:'One-Sample Z-Test',welch:'Welch Two-Sample T-Test',anova:'One-Way ANOVA',chi:'Chi-Square Test of Independence'};
   const renderOne=(r,t)=>{
