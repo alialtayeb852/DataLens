@@ -969,6 +969,74 @@ function corrRows(rows,a,b){
 }
 
 
+function pairCorrelation(rows,a,b,method='pearson'){
+
+  const pairs=rows.map(row=>{
+    if(missing(row[a])||missing(row[b]))return null;
+    const x=Number(row[a]);
+    const y=Number(row[b]);
+    return Number.isFinite(x)&&Number.isFinite(y)?[x,y]:null;
+  }).filter(Boolean);
+
+  if(pairs.length<2)return {value:null,n:pairs.length};
+
+  let x=pairs.map(pair=>pair[0]);
+  let y=pairs.map(pair=>pair[1]);
+
+  if(method==='spearman'){
+    x=rankValues(x);
+    y=rankValues(y);
+  }
+
+  const mx=mean(x);
+  const my=mean(y);
+  let numerator=0,dx=0,dy=0;
+
+  for(let i=0;i<x.length;i++){
+    const ax=x[i]-mx;
+    const by=y[i]-my;
+    numerator+=ax*by;
+    dx+=ax*ax;
+    dy+=by*by;
+  }
+
+  return {
+    value:dx>0&&dy>0?numerator/Math.sqrt(dx*dy):null,
+    n:pairs.length
+  };
+}
+
+
+function rankValues(values){
+
+  const sorted=values.map((value,index)=>({value,index}))
+    .sort((a,b)=>a.value-b.value);
+  const ranks=Array(values.length);
+  let i=0;
+
+  while(i<sorted.length){
+    let j=i+1;
+    while(j<sorted.length&&sorted[j].value===sorted[i].value)j++;
+    const averageRank=((i+1)+j)/2;
+    for(let k=i;k<j;k++)ranks[sorted[k].index]=averageRank;
+    i=j;
+  }
+
+  return ranks;
+}
+
+
+function correlationStrength(value){
+  const absolute=Math.abs(value);
+  const strength=absolute<0.1?'لا توجد علاقة خطية تُذكر':
+    absolute<0.3?'ضعيف':
+    absolute<0.5?'ضعيف إلى متوسط':
+    absolute<0.7?'متوسط':
+    absolute<0.9?'قوي':'قوي جداً';
+  return `${strength}، ${value<0?'عكسي':'طردي'}`;
+}
+
+
 function quality(rows){
 
   let c=cols(rows);
@@ -1318,52 +1386,49 @@ function render(){
     rows.length
   ){
 
-    let keys=
-      cols(rows)
-      .filter(
-        k=>nums(rows,k).length>1
-      );
+    const keys=cols(rows).filter(
+      k=>nums(rows,k).length>1
+    );
+    const box=$('#correlationResult');
+    const method=$('#correlationMethod');
 
-    let box=$('.static-placeholder');
+    const renderCorrelation=()=>{
+      if(keys.length<2){
+        box.innerHTML='<p class="muted">نحتاج متغيرين رقميين على الأقل لحساب الارتباط.</p>';
+        return;
+      }
 
-    if(keys.length<2){
+      const selectedMethod=method.value;
+      const methodName=selectedMethod==='spearman'?'سبيرمان':'بيرسون';
+      const matrixRows=keys.map(a=>{
+        const cells=keys.map(b=>{
+          const result=pairCorrelation(rows,a,b,selectedMethod);
+          const value=result.value===null?'—':result.value.toFixed(3);
+          const meaning=result.value===null?
+            'غير معرّف: عدد القيم أو التباين غير كافٍ':
+            correlationStrength(result.value);
+          return `<td title="${esc(meaning)} | عدد الأزواج: ${result.n}">${value}<small class="corr-count">n=${result.n}</small></td>`;
+        }).join('');
+        return `<tr><th>${esc(a)}</th>${cells}</tr>`;
+      }).join('');
 
-      box.innerHTML=
-        '<p>نحتاج متغيرين رقميين على الأقل.</p>'
-
-    }else{
-
-      box.innerHTML=
-  `<div class="table-wrap correlation-scroll">
-  <table class="corr-table">
-        <thead>
-              <tr>
-                <th>المتغير</th>
-                ${keys.map(
-                  k=>`<th>${esc(k)}</th>`
-                ).join('')}
-              </tr>
-            </thead>
-
-            <tbody>
-
-              ${keys.map(a=>
-                `<tr>
-                  <th>${esc(a)}</th>
-
-                  ${keys.map(b=>
-                    `<td>
-                      ${corrRows(rows,a,b).toFixed(3)}
-                    </td>`
-                  ).join('')}
-
-                </tr>`
-              ).join('')}
-
-            </tbody>
+      box.innerHTML=`
+        <p class="muted">طريقة الحساب: ارتباط ${methodName}. تتراوح قيمة المعامل بين -1 و +1؛ الإشارة تحدد اتجاه العلاقة والقيمة المطلقة تعكس قوتها.</p>
+        <div class="table-wrap correlation-scroll">
+          <table class="corr-table">
+            <thead><tr><th>المتغير</th>${keys.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead>
+            <tbody>${matrixRows}</tbody>
           </table>
-        </div>`
+        </div>
+        <p class="muted dataset-note">كل خلية تعرض عدد أزواج المشاهدات الصالحة المستخدمة (n). الرمز — يعني أن المعامل غير معرّف بسبب قلة البيانات أو ثبات أحد المتغيرين.</p>
+      `;
+    };
+
+    if(!method.dataset.bound){
+      method.addEventListener('change',renderCorrelation);
+      method.dataset.bound='1';
     }
+    renderCorrelation();
   }
 
 
